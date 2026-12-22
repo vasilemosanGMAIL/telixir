@@ -1,43 +1,15 @@
-# Local Hex packages
+# Tools
 
-`local_hex.exs` builds the four packages as real Hex tarballs and serves them from a signed local
-registry. It publishes nothing. CI uses it to check that the packages build the same bytes every
-time and install on their own, outside the umbrella.
-
-## Build and install locally
-
-You need the pinned Elixir and OTP, Hex, OpenSSL and Python 3. From the repository's root, with a
-directory outside it:
+`packages.sh` builds the four Hex packages as they are published, and checks that they install and
+work outside the umbrella. CI and the release steps in [CONTRIBUTING.md](../CONTRIBUTING.md) both use it:
 
 ```sh
-mix run --no-start tools/local_hex.exs --directory /tmp/telixir_hex --version 0.3.0-local.1
-python3 -m http.server 8767 --bind 127.0.0.1 --directory /tmp/telixir_hex/public
+tools/packages.sh check       # build, install in a new project, run a bot conversation
+tools/packages.sh build DIR   # only build the tarballs
 ```
 
-In another terminal, tell Hex about the registry:
-
-```sh
-mix hex.repo add telixir_local http://127.0.0.1:8767 --public-key /tmp/telixir_hex/public/public_key
-```
-
-Then, in a separate project:
-
-```elixir
-{:telixir_test, "0.3.0-local.1", repo: "telixir_local"}
-```
-
-`mix run --no-start /path/to/telixir/tools/hex_consumer_smoke.exs` in that project checks that the four
-packages come from the registry, and has a conversation with a bot on the fake server.
-`mix hex.repo remove telixir_local` undoes the registration.
-
-- The signing key stays outside `public/`, readable by its owner only. Serve `public/` alone, and
-  only on localhost.
-- A version never changes: building other content under the same version fails. Raise `--version`.
-- Without `--directory`, everything goes to `~/.local/share/telixir_local_hex`.
-
-## In CI
-
-The workflow builds one version from the dev, test and prod environments, and the
-never-changes rule above fails the build if the bytes differ. It then installs the packages in a new
-project (`hex_consumer/mix.exs`) and runs the smoke script. The version, registry and key exist for
-that run only.
+`check` builds the packages from the dev, test and prod environments too, and fails if any byte
+differs. It then serves them from a registry on localhost that stands in for hex.pm, for one
+temporary project (`hex_consumer/mix.exs`) with its own Hex settings, and runs
+`hex_consumer_smoke.exs` there. It needs Bash, curl, OpenSSL and Python 3, changes no Hex settings of
+yours, and publishes nothing.

@@ -12,12 +12,12 @@ defmodule PackageInstallationTest do
   @moduledoc false
   use Telixir.Test.Case, chat: "@packaged_echo", fake: [handlers: [PackagedEcho]]
 
-  test "all four packages were resolved by Hex from the local registry" do
+  test "all four packages were resolved by Hex, at the version being released" do
     lock = Mix.Dep.Lock.read()
-    version = lock |> Map.fetch!(:telixir_test) |> elem(2)
+    version = System.fetch_env!("TELIXIR_VERSION")
 
     for app <- [:telixir_tl, :telixir_mtproto, :telixir, :telixir_test] do
-      assert {:hex, ^app, ^version, _checksum, _managers, _deps, "telixir_local", _outer} =
+      assert {:hex, ^app, ^version, _checksum, _managers, _deps, "hexpm", _outer} =
                Map.fetch!(lock, app)
     end
   end
