@@ -165,7 +165,7 @@ defmodule Telixir.BotsTest do
       start_supervised!({Presses, client: client, arg: self()})
 
       press(fake, 99, 12, "type:house")
-      assert_receive {:callback, %Telixir.Callback{} = callback}, 2_000
+      assert_receive {:callback, %Telixir.Callback{} = callback}
 
       assert %{id: 99, chat_id: @ana, message_id: 12, sender_id: @ana, data: "type:house"} =
                callback
@@ -208,8 +208,8 @@ defmodule Telixir.BotsTest do
 
       press(fake, 101, 12, "type:flat")
       press(fake, 102, 13, "gone")
-      assert_receive {:callback, %Telixir.Callback{message_id: 12} = callback}, 2_000
-      assert_receive {:callback, %Telixir.Callback{message_id: 13} = gone}, 2_000
+      assert_receive {:callback, %Telixir.Callback{message_id: 12} = callback}
+      assert_receive {:callback, %Telixir.Callback{message_id: 13} = gone}
 
       assert {:ok, %Telixir.Message{id: 12, text: "Which type?"}} =
                Telixir.callback_message(callback)
@@ -234,7 +234,7 @@ defmodule Telixir.BotsTest do
       :ok = FakeTelegram.fail(fake.state, :"messages.setBotCallbackAnswer", [expired, expired])
 
       press(fake, 100, 12, "late")
-      assert_receive {:callback, callback}, 2_000
+      assert_receive {:callback, callback}
 
       assert {:error, %Telixir.Error{type: :query_id_invalid}} =
                Telixir.answer(callback, "Too late")

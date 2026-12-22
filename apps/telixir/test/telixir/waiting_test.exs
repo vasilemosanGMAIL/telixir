@@ -13,7 +13,7 @@ defmodule Telixir.WaitingTest do
     assert {:reply, {:error, %Telixir.Error{type: :overloaded}}, ^queued} =
              Waiting.add(queued, from, :infinity)
 
-    assert_receive {:wait_expired, ref}, 2_000
+    assert_receive {:wait_expired, ref}
     assert %{waiting: waiting} = cleaned = Waiting.remove(queued, ref)
     assert waiting == %{}
     assert Waiting.remove(cleaned, ref) == cleaned
@@ -32,7 +32,7 @@ defmodule Telixir.WaitingTest do
     state = %{waiting: %{}, config: %{max_pending: 1}}
     {:noreply, queued} = Waiting.add(state, {caller, make_ref()}, :infinity)
     send(caller, :stop)
-    assert_receive {:DOWN, ref, :process, ^caller, :normal}, 2_000
+    assert_receive {:DOWN, ref, :process, ^caller, :normal}
     assert %{waiting: waiting} = Waiting.remove(queued, ref)
     assert waiting == %{}
   end

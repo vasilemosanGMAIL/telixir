@@ -85,7 +85,7 @@ defmodule Telixir.Client.RedactTest do
           {:ok, pid} = GenServer.start(Crashing, @state)
           ref = Process.monitor(pid)
           crash(pid, unquote(crash))
-          assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 2_000
+          assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
           # Let the logger write the report.
           Process.sleep(50)
         end)
@@ -116,7 +116,7 @@ defmodule Telixir.Client.RedactTest do
         {:ok, pid} = GenServer.start(Crashing, Map.put(@state, :crash_at, :terminate))
         ref = Process.monitor(pid)
         catch_exit(GenServer.stop(pid, :normal))
-        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 2_000
+        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
         Process.sleep(50)
       end)
 

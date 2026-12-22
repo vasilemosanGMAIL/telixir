@@ -207,7 +207,7 @@ defmodule Telixir.Test.FakeTest do
     Fake.deliver(fake, "@ana", "more")
 
     unexpected =
-      assert_raise ExUnit.AssertionError, fn -> Fake.refute_sent(fake, "@ana", timeout: 200) end
+      assert_raise ExUnit.AssertionError, fn -> Fake.refute_sent(fake, "@ana", timeout: 5_000) end
 
     assert unexpected.message =~ ~s(got ["Try /offer"])
 
@@ -540,7 +540,7 @@ defmodule Telixir.Test.FakeTest do
     Fake.deliver(fake, "@ana", "/two")
 
     assert_raise ExUnit.AssertionError, ~r/within 1, got \["first"/, fn ->
-      Fake.assert_sent(fake, "@ana", "nope", skip: 0, timeout: 50)
+      Fake.assert_sent(fake, "@ana", "nope", skip: 0)
     end
 
     second = Fake.assert_sent(fake, "@ana", "second", skip: 1)

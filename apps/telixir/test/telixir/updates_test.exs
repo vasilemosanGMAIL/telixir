@@ -33,7 +33,7 @@ defmodule Telixir.UpdatesTest do
                        2_000
       end
 
-      assert_receive {:other, [1, 2, 3]}, 2_000
+      assert_receive {:other, [1, 2, 3]}
       refute :"updates.getDifference" in FakeTelegram.calls(fake.state)
 
       # A duplicate is dropped.
@@ -262,7 +262,7 @@ defmodule Telixir.UpdatesTest do
       refute_receive {:telixir_update, _client, _update, _entities}, 300
 
       {pid, ref} = spawn_monitor(fn -> Telixir.subscribe(client) end)
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 2_000
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
       push(fake, 2)
       refute_receive {:telixir_update, _client, _update, _entities}, 300
     end
@@ -274,7 +274,7 @@ defmodule Telixir.UpdatesTest do
       [{engine, _peers}] = Registry.lookup(Telixir.Client.Registry, {:telixir_updates, client})
       ref = Process.monitor(engine)
       Process.exit(engine, :kill)
-      assert_receive {:DOWN, ^ref, :process, ^engine, :killed}, 2_000
+      assert_receive {:DOWN, ^ref, :process, ^engine, :killed}
       # Killed before its first save, the restarted engine starts again from updates.getState.
       await_calls(fake, :"updates.getState", 2)
 

@@ -153,7 +153,7 @@ defmodule Telixir.DownloadTest do
       :sys.replace_state(pid, &put_in(&1.dc_sessions[4].used, &1.dc_sessions[4].used - 300_000))
       send(pid, :dc_idle)
 
-      assert_receive {:DOWN, ^ref, :process, ^dc_session, _reason}, 2_000
+      assert_receive {:DOWN, ^ref, :process, ^dc_session, _reason}
       assert :sys.get_state(pid).dc_sessions == %{}
       assert Map.has_key?(:sys.get_state(pid).data.auth_keys, 4)
 
@@ -172,7 +172,7 @@ defmodule Telixir.DownloadTest do
       ref = Process.monitor(dc_session)
 
       assert {:ok, _entry} = Client.migrate(client, 4, 5_000)
-      assert_receive {:DOWN, ^ref, :process, ^dc_session, _reason}, 2_000
+      assert_receive {:DOWN, ^ref, :process, ^dc_session, _reason}
       assert %{data: %{dc: 4}, dc_sessions: sessions} = :sys.get_state(pid)
       assert sessions == %{}
     end
