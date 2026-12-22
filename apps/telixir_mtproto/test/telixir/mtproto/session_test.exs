@@ -376,7 +376,8 @@ defmodule Telixir.MTProto.SessionTest do
               [{:send_as, answer_id, body}]
 
             _request ->
-              answer_id = message.msg_id + 1
+              # The fake's own ids are 1 modulo 4: this one can't be the announcement's.
+              answer_id = message.msg_id + 3
               send(test, {:held, self(), {answer_id, result(message, @nearest)}})
               [{:send_unacked, detailed(message, answer_id)}]
           end
