@@ -5,6 +5,7 @@ defmodule Telixir.UpdatesTest do
   alias Telixir.Client.Lookup
   alias Telixir.Client.Peers
   alias Telixir.Client.Resolver
+  alias Telixir.Client.Updates
   alias Telixir.Client.Updates.Fetcher
   alias Telixir.Client.Upload
   alias Telixir.MTProto.FakeDC
@@ -277,6 +278,7 @@ defmodule Telixir.UpdatesTest do
       assert_receive {:DOWN, ^ref, :process, ^engine, :killed}
       # Killed before its first save, the restarted engine starts again from updates.getState.
       await_calls(fake, :"updates.getState", 2)
+      :ok = Updates.await_synced(client)
 
       push(fake, 1)
       assert ids(1) == [1]
@@ -291,7 +293,7 @@ defmodule Telixir.UpdatesTest do
 
       first = start_client(opts)
       {:ok, _user} = Telixir.login(first, phone: @phone, code: @code)
-      await_calls(fake, :"updates.getState", 1)
+      :ok = Updates.await_synced(first)
       :ok = Telixir.subscribe(first)
       push(fake, 1)
       push(fake, 2)
@@ -408,7 +410,7 @@ defmodule Telixir.UpdatesTest do
 
       first = start_client(opts)
       {:ok, _user} = Telixir.login(first, phone: @phone, code: @code)
-      await_calls(fake, :"updates.getState", 1)
+      :ok = Updates.await_synced(first)
       :ok = Telixir.subscribe(first)
       push_post(fake, 1)
       push_post(fake, 2)
@@ -494,8 +496,9 @@ defmodule Telixir.UpdatesTest do
     fake = FakeTelegram.start(accounts: %{@phone => %{id: 42, password: nil}})
     client = start_client(client_opts(fake, extra))
     {:ok, _user} = Telixir.login(client, phone: @phone, code: @code)
-    # The engine starts from updates.getState once the client is logged in.
-    await_calls(fake, :"updates.getState", 1)
+    # The engine starts from updates.getState once the client is logged in, and drops what's
+    # pushed before it has the answer.
+    :ok = Updates.await_synced(client)
     %{client: client, fake: fake}
   end
 
