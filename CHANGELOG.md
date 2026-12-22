@@ -15,10 +15,10 @@ here. They're released together, under one version.
 - The `[:telixir, ...]` telemetry events (`Telixir.Telemetry`) are public API: a removed event or
   metadata key is breaking; a new one isn't.
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-23
 
-The first version meant for the public. The versions below it were development versions, never
-published on Hex; their notes are kept as a record of what the library does and why.
+The first version published on Hex. The versions below it were development versions, never
+published; their notes are kept as a record of what the library does and why.
 
 ### Breaking
 
