@@ -16,6 +16,9 @@ defmodule Telixir.MTProto.Session.Outbox do
   If the server rejects the container as a whole (`bad_server_salt` or `bad_msg_notification`
   naming the container's id), its requests are resent (`resend/2`); a fatal
   `bad_msg_notification` fails each of them (`Telixir.MTProto.Session.Inbox`).
+
+  A request the server asks for again (`msg_resend_req`) keeps its message id, so the server
+  can't run it twice (`Telixir.MTProto.Session.Recovery`). The spec allows an old id only inside a container.
   """
 
   alias Telixir.MTProto.MsgId
@@ -48,8 +51,16 @@ defmodule Telixir.MTProto.Session.Outbox do
     delay = backoff(data.retries)
 
     {:keep_state,
-     %{data | socket: nil, transport: nil, buffer: <<>>, ack_scheduled: false, pinged?: false},
-     [{{:timeout, :ack}, :cancel}, {:state_timeout, delay, :connect}]}
+     %{
+       data
+       | socket: nil,
+         transport: nil,
+         buffer: <<>>,
+         ack_scheduled: false,
+         pinged?: false,
+         # The requests they answer are sent again on the next connection.
+         wanted: %{}
+     }, [{{:timeout, :ack}, :cancel}, {:state_timeout, delay, :connect}]}
   end
 
   @doc """
@@ -61,7 +72,7 @@ defmodule Telixir.MTProto.Session.Outbox do
     # send_timeout: a peer that stops reading must not block the session in gen_tcp.send. It
     # waits for earlier sends to drain too, so it's long: four 512 KiB upload parts take a
     # minute at 280 kbit/s. A dead connection is found by the keepalive.
-    options = [send_timeout: data.send_timeout, send_timeout_close: true] ++ @socket_options
+    options = [send_timeout: elem(data.timeouts, 1), send_timeout_close: true] ++ @socket_options
 
     case Transport.connect(data.host, data.port, data.transport_opts, options, @connect_timeout) do
       {:ok, socket, transport} ->
@@ -126,8 +137,12 @@ defmodule Telixir.MTProto.Session.Outbox do
     |> send_batches({:keep_state, rest})
   end
 
-  # Arrival order kept: a large body goes alone, the small ones between share containers.
-  defp batches(requests) do
+  @doc """
+  Splits requests into those that share a container, in arrival order: a large body goes
+  alone, the small ones between share containers.
+  """
+  @spec batches([Data.request()]) :: [[Data.request(), ...]]
+  def batches(requests) do
     {done, current, _count, _bytes} = Enum.reduce(requests, {[], [], 0, 0}, &add_batch/2)
     batches = close_batch(done, current)
     :lists.reverse(batches)
@@ -164,14 +179,21 @@ defmodule Telixir.MTProto.Session.Outbox do
 
   defp send_batch(data, requests) do
     {numbered, inner} = number_all(data, requests)
-    {with_acks, acks} = container_acks(numbered)
+    send_container(numbered, inner)
+  end
+
+  @doc "Sends numbered requests, newest first, in one container, with the queued acks."
+  @spec send_container(Data.t(), [{integer(), non_neg_integer(), Data.request()}, ...]) ::
+          result()
+  def send_container(data, inner) do
+    {with_acks, acks} = container_acks(data)
     {next, container_id, seq_no} = Data.number(with_acks, false)
     body = Service.container(messages(inner) ++ acks)
     packet = Data.seal(next, container_id, seq_no, body)
 
     tracked =
-      Enum.reduce(inner, next, fn {msg_id, _seq_no, request}, acc ->
-        Data.track(acc, msg_id, %{request | container: container_id})
+      Enum.reduce(inner, next, fn {msg_id, seq_no, request}, acc ->
+        Data.track(acc, msg_id, %{request | container: container_id, seq_no: seq_no})
       end)
 
     send_packet(tracked, packet)
@@ -205,8 +227,9 @@ defmodule Telixir.MTProto.Session.Outbox do
     if Pending.expired?(request.deadline) do
       {:keep_state, Pending.discard(data, request)}
     else
-      {next, msg_id, packet} = Data.encrypt(data, request.body, true)
-      tracked = Data.track(next, msg_id, %{request | container: nil})
+      {next, msg_id, seq_no} = Data.number(data, true)
+      packet = Data.seal(next, msg_id, seq_no, request.body)
+      tracked = Data.track(next, msg_id, %{request | container: nil, seq_no: seq_no})
       send_packet(tracked, packet)
     end
   end
@@ -274,7 +297,13 @@ defmodule Telixir.MTProto.Session.Outbox do
 
   def flush_acks(data) do
     {acks, taken} = Data.take_acks(data)
-    {next, _msg_id, packet} = Data.encrypt(taken, Service.ack(acks), false)
+    send_service(taken, Service.ack(acks), false)
+  end
+
+  @doc "Encrypts and sends one service message that nothing waits for."
+  @spec send_service(Data.t(), iodata(), boolean()) :: result()
+  def send_service(data, body, content_related?) do
+    {next, _msg_id, packet} = Data.encrypt(data, body, content_related?)
     send_packet(next, packet)
   end
 
@@ -314,10 +343,7 @@ defmodule Telixir.MTProto.Session.Outbox do
   (`Telixir.MTProto.Session.Inbox`), and a lost one is asked for again on the next connection.
   """
   @spec fetch_salts(Data.t()) :: result()
-  def fetch_salts(data) do
-    {next, _msg_id, packet} = Data.encrypt(data, Service.future_salts(), true)
-    send_packet(next, packet)
-  end
+  def fetch_salts(data), do: send_service(data, Service.future_salts(), true)
 
   @doc "Notes that something arrived since the last keepalive ping."
   @spec heard(Data.t()) :: Data.t()

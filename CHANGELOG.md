@@ -39,6 +39,17 @@ published on Hex; their notes are kept as a record of what the library does and 
 - Elixir 1.18 on OTP 27 is enough; 0.2.0 needed Elixir 1.20.
 - `bench/RESULTS.md` sums up the benchmarks. The raw output is no longer in the repository.
 
+### Fixed
+
+- **An answer the server only announces is no longer lost.** For a large answer, the server may
+  send `msg_detailed_info` instead of the answer. The session acked it as received even when it
+  wasn't, so the caller waited until its timeout. Now it asks for the answer, up to 3 times, and
+  acks it once it comes.
+- **The session answers the server's questions about messages.** `msgs_state_req` gets their state.
+  `msg_resend_req` gets the requests again under the same message ids, so the server can't run one
+  twice.
+- An update sent again inside another container is delivered once.
+
 ## 0.2.0 — 2026-12-22
 
 A development version, and the first under the Telixir name. Not published on Hex.

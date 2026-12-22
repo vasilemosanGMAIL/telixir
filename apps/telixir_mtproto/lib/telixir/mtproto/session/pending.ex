@@ -121,7 +121,8 @@ defmodule Telixir.MTProto.Session.Pending do
       monitor: ref,
       timer: timer,
       order: System.unique_integer([:monotonic]),
-      container: nil
+      container: nil,
+      seq_no: nil
     }
 
     {:ok, %{data | callers: Map.put(data.callers, ref, :queued)}, request}
