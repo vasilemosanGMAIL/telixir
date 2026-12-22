@@ -7,6 +7,13 @@ Tests of Telegram bots from ExUnit, in two ways:
 - **live**, driven by a real account against a real bot: the flows your users go through
   (commands, buttons, photos, the bot's answers), run by hand before a release.
 
+```elixir
+{:telixir_test, "~> 0.3.0", only: :test}
+```
+
+It works with Elixir 1.18 or later on OTP 27 or later, and brings the
+[`telixir`](https://hexdocs.pm/telixir) client with it.
+
 ## Offline
 
 ```elixir
@@ -88,13 +95,16 @@ Conversation with @my_support_bot, oldest first:
    then log it in once:
 
    ```sh
-   mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.2"} in your deps
-   mix telixir.login agent --phone    # or by phone number and code
+   MIX_ENV=test mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.2"} in your deps
+   MIX_ENV=test mix telixir.login agent --phone    # or by phone number and code
    ```
+
+   `MIX_ENV=test` because the dependency is `only: :test`: in the dev environment, Mix doesn't know
+   the task. In PowerShell, run `$env:MIX_ENV = "test"` first.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in
-   `test/test_helper.exs`, and run it before pushing:
+   `test/test_helper.exs`, and run it yourself before a release:
 
    ```sh
    mix test --only telegram_e2e
@@ -104,7 +114,9 @@ Conversation with @my_support_bot, oldest first:
 
 Telixir.Test doesn't choose a reporter: ExUnit's formatters belong to your project. For the JUnit
 XML that Azure DevOps, GitLab or Jenkins turn into test charts (pass rate, new and existing
-failures, duration, history per test), add the formatter as a test-only dependency:
+failures, duration, history per test), add the formatter as a test-only dependency. CI runs the
+offline tests; the live ones stay on your machine, because the session file is a full login to the
+account.
 
 ```elixir
 # mix.exs
@@ -130,24 +142,12 @@ ExUnit.configure(formatters: formatters ++ [ExUnit.CLIFormatter])
 ExUnit.start(exclude: [:telegram_e2e])
 ```
 
-An Azure Pipelines job, with the session file uploaded under Pipelines → Library → Secure
-files and the three secrets as secret variables:
+An Azure Pipelines job:
 
 ```yaml
-- task: DownloadSecureFile@1
-  name: session
-  inputs:
-    secureFile: agent.session
-
-- script: |
-    mkdir -p ~/.tg_test
-    cp "$(session.secureFilePath)" ~/.tg_test/agent.session
-    mix test test/e2e --only telegram_e2e
+- script: mix test
   env:
     MIX_ENV: test
-    TG_API_ID: $(TG_API_ID)
-    TG_API_HASH: $(TG_API_HASH)
-    TG_SESSION_KEY: $(TG_SESSION_KEY)
 
 - task: PublishTestResults@2
   condition: succeededOrFailed()   # publish the failures too
@@ -155,22 +155,21 @@ files and the three secrets as secret variables:
     testResultsFormat: JUnit
     testResultsFiles: "_build/test-results/*.xml"
     mergeTestResults: true
-    testRunTitle: Telegram E2E
+    testRunTitle: Bot tests
 ```
 
 Good to know:
 
-- **Run the suite by its folder** (`mix test test/e2e --only telegram_e2e`). The formatter
-  reports excluded tests as skipped, so running the whole `test/` folder would count every
-  unit test as "skipped" in the charts.
+- **The formatter reports excluded tests as skipped.** Keep the live tests in a folder of their own
+  (`test/e2e`), and give CI the folders to run, so they don't show up in the charts.
 - **Keep test names stable**, with no dates or random values in them. CI follows a test's
   history, and tells a new failure from a known one, by module and test name. Data-driven
   names like `"creates a ticket: report a bug"` are fine.
 - **A failure's report carries the test's conversation.** Control characters are escaped,
   so the XML stays valid. CI keeps the report with the run, so send only fake data in tests:
   no real names or phone numbers.
-- **One run at a time per account.** Two jobs talking to the same bot as the same user would
-  read each other's replies. Queue the job, or give each parallel job its own account.
+- **One live run at a time per account.** Two runs talking to the same bot as the same user would
+  read each other's replies.
 
 ## What a test gets
 

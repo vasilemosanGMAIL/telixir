@@ -42,7 +42,7 @@ defmodule Telixir.Test.Case.Setup do
     unless Telixir.authorized?(name),
       do:
         fail(
-          "account #{inspect(account)} isn't logged in; run `mix telixir.login #{account}`",
+          "account #{inspect(account)} isn't logged in; run `MIX_ENV=test mix telixir.login #{account}`",
           opts
         )
 

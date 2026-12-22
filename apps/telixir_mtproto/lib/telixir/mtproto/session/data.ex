@@ -35,10 +35,10 @@ defmodule Telixir.MTProto.Session.Data do
     callers: %{},
     max_pending: 1024,
     unknown_key: {:forget, 300_000, nil},
-    handshake_timeout: 15_000,
+    wanted: %{},
+    timeouts: {15_000, 60_000},
     pinged?: false,
     keepalive: 60_000,
-    send_timeout: 60_000,
     unknown_key_streak: 0,
     acks: [],
     ack_count: 0,
@@ -56,7 +56,9 @@ defmodule Telixir.MTProto.Session.Data do
           timer: reference() | nil,
           order: integer(),
           # The container it last went in, if it went in one (`Telixir.MTProto.Session.Outbox`).
-          container: integer() | nil
+          container: integer() | nil,
+          # Its own number, for a repeat under the same id (`Telixir.MTProto.Session.Recovery`).
+          seq_no: non_neg_integer() | nil
         }
 
   @type t :: %__MODULE__{
@@ -92,11 +94,13 @@ defmodule Telixir.MTProto.Session.Data do
           # `last` is when the last one did (monotonic ms). One field, not three: past 32 keys
           # a map is a hash map, slower to read and update.
           unknown_key: :ask | {:forget, non_neg_integer(), integer() | nil},
-          handshake_timeout: pos_integer(),
+          # The server's messages to ask for (`Telixir.MTProto.Session.Answers`, its `t` type).
+          wanted: %{integer() => {integer() | nil, non_neg_integer(), integer()}},
+          # `{handshake, send}`, in ms.
+          timeouts: {pos_integer(), pos_integer()},
           # A keepalive ping went out and nothing has arrived since.
           pinged?: boolean(),
           keepalive: pos_integer(),
-          send_timeout: pos_integer(),
           # -404s in a row with no message decrypted in between.
           unknown_key_streak: non_neg_integer(),
           ack_count: non_neg_integer(),
@@ -131,9 +135,9 @@ defmodule Telixir.MTProto.Session.Data do
       owner: Keyword.fetch!(opts, :owner),
       max_pending: Keyword.get(opts, :max_pending, 1024),
       unknown_key: unknown_key(opts),
-      handshake_timeout: Keyword.get(opts, :handshake_timeout, 15_000),
+      timeouts:
+        {Keyword.get(opts, :handshake_timeout, 15_000), Keyword.get(opts, :send_timeout, 60_000)},
       keepalive: Keyword.get(opts, :keepalive, 60_000),
-      send_timeout: Keyword.get(opts, :send_timeout, 60_000),
       host: Keyword.fetch!(opts, :host),
       port: Keyword.get(opts, :port, 443),
       fallbacks: Keyword.get(opts, :fallbacks, []),

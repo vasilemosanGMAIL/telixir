@@ -7,9 +7,12 @@ defmodule Telixir.MTProto.Session.Seen do
   replayed into the session. It also drops the server's own resends of a message we handled
   but whose ack it didn't get yet (`Telixir.MTProto.Session.Inbox` acks those again).
 
-  Only the outer id of each packet is checked: the inner messages of a container can't be
-  changed without the auth key, so a container is new or old as a whole. Packets from other
-  sessions are already dropped by session id.
+  A container's inner messages are kept too, next to its own id: the server may send one again
+  in another container, and `statuses/2` must know them. Packets from other sessions are
+  already dropped by session id.
+
+  Below the kept ids there's no telling a message handled long ago from one that never came:
+  `check/2` says `:old`, and `Telixir.MTProto.Session.Inbox` decides.
 
   There's no clock window (ignore ids over 300 s old or 30 s ahead): the clock offset is only
   corrected by a server message, which such a window could drop if the local clock drifted.
@@ -21,7 +24,7 @@ defmodule Telixir.MTProto.Session.Seen do
   in increasing order, so the usual check is one comparison with the head and a cons. An id
   that arrives a little late is inserted after the few ids above it. Once the list holds 512
   ids, it's cut back to the newest 256 and the highest id cut becomes the floor: anything at
-  or below it counts as seen. So between 256 and 512 ids are kept, and trimming costs about
+  or below it is old. So between 256 and 512 ids are kept, and trimming costs about
   one list cell per id. Measured in `bench/session_bookkeeping.exs`: about 13 times faster,
   and 12 times less garbage, than a `:gb_sets` window.
 
@@ -42,8 +45,8 @@ defmodule Telixir.MTProto.Session.Seen do
   @type t :: {pos_integer(), integer() | nil, integer(), [integer(), ...]} | nil
 
   @doc """
-  Checks one server message id. Returns `{:new, seen}` with the id added, or `:seen` when it
-  was handled already or is older than every id kept.
+  Checks one server message id. Returns `{:new, seen}` with the id added, `:seen` when it
+  was handled already, or `:old` when it's older than every id kept.
 
       iex> {:new, seen} = Telixir.MTProto.Session.Seen.check(nil, 5)
       iex> {:new, seen} = Telixir.MTProto.Session.Seen.check(seen, 13)
@@ -51,13 +54,13 @@ defmodule Telixir.MTProto.Session.Seen do
       iex> Telixir.MTProto.Session.Seen.check(seen, 9)
       :seen
   """
-  @spec check(t(), integer()) :: {:new, t()} | :seen
+  @spec check(t(), integer()) :: {:new, t()} | :seen | :old
   def check(nil, id), do: {:new, {1, nil, id, [0]}}
   def check({count, floor, base, ids}, id), do: offset(count, floor, base, ids, id - base)
 
   # One subtraction per check: on two bignums, it costs more than the rest.
   defp offset(_count, floor, _base, _ids, offset) when floor != nil and offset <= floor,
-    do: :seen
+    do: :old
 
   defp offset(count, floor, base, [newest | _older] = ids, offset) when offset > newest,
     do: {:new, trim(count + 1, floor, base, [offset | ids])}
@@ -68,6 +71,38 @@ defmodule Telixir.MTProto.Session.Seen do
       inserted -> {:new, trim(count + 1, floor, base, inserted)}
     end
   end
+
+  @doc "Whether the message `id` is known to have been handled."
+  @spec member?(t(), integer()) :: boolean()
+  def member?(nil, _id), do: false
+  def member?({_count, _floor, base, ids}, id), do: :lists.member(id - base, ids)
+
+  @doc """
+  The `msgs_state_info` byte of each of the server's messages `msg_ids`, in order: 4 received,
+  2 not received, 3 not received and newer than all that were, 1 nothing known (too old, or
+  not one of the server's ids, which are odd).
+
+      iex> {:new, seen} = Telixir.MTProto.Session.Seen.check(nil, 5)
+      iex> {:new, seen} = Telixir.MTProto.Session.Seen.check(seen, 13)
+      iex> Telixir.MTProto.Session.Seen.statuses(seen, [5, 9, 13, 17, 8])
+      <<4, 2, 4, 3, 1>>
+  """
+  @spec statuses(t(), [integer()]) :: binary()
+  def statuses(nil, msg_ids), do: for(id <- msg_ids, into: <<>>, do: <<unseen(id)>>)
+
+  def statuses({_count, floor, base, [newest | _older] = ids}, msg_ids) do
+    known = Map.from_keys(ids, [])
+    for id <- msg_ids, into: <<>>, do: <<status(id, id - base, {known, floor, newest})>>
+  end
+
+  defp unseen(id) when rem(id, 2) == 1, do: 3
+  defp unseen(_id), do: 1
+
+  defp status(id, _offset, _window) when rem(id, 2) != 1, do: 1
+  defp status(_id, offset, {known, _floor, _newest}) when is_map_key(known, offset), do: 4
+  defp status(_id, offset, {_known, _floor, newest}) when offset > newest, do: 3
+  defp status(_id, offset, {_known, floor, _new}) when floor != nil and offset <= floor, do: 1
+  defp status(_id, _offset, _window), do: 2
 
   defp insert([id | _older], id, _newer), do: :seen
 

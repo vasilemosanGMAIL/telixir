@@ -26,6 +26,8 @@ defmodule Telixir.Client.Connection do
           login_watchers: %{reference() => pid()},
           init: reference() | nil,
           tl_config: map() | nil,
+          # When the config is asked for again (`Telixir.Client.ServerConfig`).
+          refresh: struct(),
           dc_sessions: %{pos_integer() => dc_session()}
         }
 
@@ -171,10 +173,7 @@ defmodule Telixir.Client.Connection do
       optional(:rsa_keys, state.config.rsa_keys)
   end
 
-  # The DC's other addresses, from the last help.getConfig (none before the first).
-  defp fallbacks(state, dc_id, address) do
-    DC.addresses(state.tl_config, dc_id, state.config.obfuscated) -- [address]
-  end
+  defp fallbacks(state, dc_id, address), do: addresses(state, dc_id) -- [address]
 
   @doc """
   Sends `invokeWithLayer(initConnection(help.getConfig))` from a task, unless one is already
@@ -192,7 +191,7 @@ defmodule Telixir.Client.Connection do
 
   @doc "Handles the `initConnection` result: publish and wake waiting callers, or retry."
   @spec initialized(state(), {:ok, map()} | {:error, term()}) :: state()
-  def initialized(state, {:ok, tl_config}) do
+  def initialized(state, {:ok, _tl_config}) do
     entry = %{
       session: state.session,
       flood_sleep_threshold: state.config.flood_sleep_threshold,
@@ -203,13 +202,7 @@ defmodule Telixir.Client.Connection do
     }
 
     :ok = Lookup.publish(state.config.name, entry)
-    {ip, port} = Map.fetch!(state.data.addresses, state.data.dc)
-    addresses = DC.addresses(tl_config, state.data.dc, state.config.obfuscated)
-    :ok = Session.set_fallbacks(state.session, addresses -- [{ip, port}])
-
-    state
-    |> Waiting.ready({:ok, entry})
-    |> Map.put(:tl_config, tl_config)
+    Waiting.ready(state, {:ok, entry})
   end
 
   def initialized(state, {:error, _error}) do
@@ -252,13 +245,40 @@ defmodule Telixir.Client.Connection do
     connect(%{moved | session: nil, init: nil, dc_sessions: others})
   end
 
-  @doc "The address of DC `dc_id`: saved, or from the last `help.getConfig`."
+  @doc """
+  Every address known for DC `dc_id`, in the order to try them: those of the last
+  `help.getConfig`, then the saved one, which works even when the config doesn't list it.
+  """
+  @spec addresses(state(), pos_integer()) :: [{:inet.ip_address(), :inet.port_number()}]
+  def addresses(state, dc_id) do
+    listed = DC.addresses(state.tl_config, dc_id, state.config.obfuscated)
+    saved = Map.get(state.data.addresses, dc_id)
+    if saved in [nil | listed], do: listed, else: :lists.append(listed, [saved])
+  end
+
+  @doc """
+  The address to start a session on DC `dc_id` with: the saved one, which worked before, unless
+  the last `help.getConfig` asks for IPv6 (`force_try_ipv6`) or no longer lists it. The home
+  DC's is kept in that last case: the account is connected through it.
+  """
   @spec address(state(), pos_integer()) :: {:ok, DC.address()} | :error
   def address(state, dc_id) do
-    case Map.fetch(state.data.addresses, dc_id) do
-      {:ok, {ip, port}} -> {:ok, {dc_id, ip, port}}
-      :error -> DC.find(state.tl_config, dc_id, state.config.obfuscated)
+    saved = Map.get(state.data.addresses, dc_id)
+
+    case {addresses(state, dc_id), keep_saved?(state, dc_id, saved)} do
+      {[], _keep?} -> :error
+      {_known, true} -> with_dc(saved, dc_id)
+      {[first | _others], false} -> with_dc(first, dc_id)
     end
+  end
+
+  defp with_dc({ip, port}, dc_id), do: {:ok, {dc_id, ip, port}}
+
+  defp keep_saved?(_state, _dc_id, nil), do: false
+
+  defp keep_saved?(state, dc_id, saved) do
+    not DC.ipv6_first?(state.tl_config) and
+      (dc_id == state.data.dc or saved in DC.addresses(state.tl_config, dc_id, true))
   end
 
   defp optional(_key, nil), do: []

@@ -104,7 +104,8 @@ Every DC session of the account goes the same way. The proxy and its secret are 
 `inspect/1`.
 
 When a DC's address doesn't answer, the next connection tries its other addresses from
-Telegram's config (IPv4, then IPv6) in turn.
+Telegram's config in turn: IPv4, then IPv6, or IPv6 first when Telegram asks for it. Each client
+keeps that config up to date while it runs. A connection that works stays on its address.
 
 ## Choosing a storage
 
@@ -144,82 +145,141 @@ point after a restart.
 
 The library has no database dependency: a database storage is a module of your own. A
 storage implements three callbacks, `init/1`, `load/1` and `save/2`; `save/2` gets the whole
-`Telixir.Storage.Data` each time. Encrypt it at rest. A recipe on Ecto, with `MyApp.Vault`
-standing for your own encryption (Cloak, a KMS):
+`Telixir.Storage.Data` each time. Encrypt it at rest. This is a recipe on Ecto and Postgres, with
+`MyApp.Vault` standing for your own encryption (Cloak, a KMS).
+
+`account_id` is your own id for the account, an integer here. It's the primary key of the sessions, so
+`Repo.get/2` finds the row that the upsert wrote. A peer is known by its account, type and id together:
+
+```elixir
+defmodule MyApp.Repo.Migrations.CreateTelegramStorage do
+  use Ecto.Migration
+
+  def change do
+    create table(:telegram_sessions, primary_key: false) do
+      add :account_id, :bigint, primary_key: true
+      add :data, :binary, null: false
+      timestamps(type: :utc_datetime)
+    end
+
+    create table(:telegram_peers, primary_key: false) do
+      add :account_id, :bigint, primary_key: true
+      add :type, :string, primary_key: true
+      add :id, :bigint, primary_key: true
+      add :access_hash, :bigint, null: false
+      add :min, :boolean, null: false, default: false
+      add :usernames, {:array, :string}, null: false, default: []
+      add :phone, :string
+    end
+  end
+end
+```
+
+```elixir
+defmodule MyApp.TelegramSession do
+  use Ecto.Schema
+
+  @primary_key {:account_id, :integer, autogenerate: false}
+  schema "telegram_sessions" do
+    # Encrypted: it holds the account's login.
+    field :data, :binary, redact: true
+    timestamps(type: :utc_datetime)
+  end
+end
+
+defmodule MyApp.TelegramPeer do
+  use Ecto.Schema
+
+  @primary_key false
+  schema "telegram_peers" do
+    field :account_id, :integer, primary_key: true
+    field :type, Ecto.Enum, values: [:user, :channel], primary_key: true
+    field :id, :integer, primary_key: true
+    field :access_hash, :integer, redact: true
+    field :min?, :boolean, source: :min, default: false
+    field :usernames, {:array, :string}, default: []
+    # Personal data.
+    field :phone, :string, redact: true
+  end
+end
+```
+
+The storage itself. The three peer callbacks are optional: they keep the peer cache across restarts,
+and without them, ids seen in an earlier run may need a username or phone again.
 
 ```elixir
 defmodule MyApp.TelegramStorage do
   @behaviour Telixir.Storage
   import Ecto.Query, only: [from: 2]
 
+  alias MyApp.{Repo, TelegramPeer, TelegramSession, Vault}
+  alias Telixir.Storage.{Data, Peer}
+
+  @peer_key [:account_id, :type, :id]
+
   @impl true
   def init(opts), do: {:ok, Keyword.fetch!(opts, :account_id)}
 
   @impl true
   def load(account_id) do
-    case MyApp.Repo.get(MyApp.TelegramSession, account_id) do
+    case Repo.get(TelegramSession, account_id) do
       nil -> {:ok, nil}
-      row -> {:ok, row.data |> MyApp.Vault.decrypt!() |> :erlang.binary_to_term([:safe])}
+      row -> {:ok, row.data |> Vault.decrypt!() |> :erlang.binary_to_term([:safe])}
     end
   end
 
   @impl true
-  def save(account_id, %Telixir.Storage.Data{} = data) do
-    encrypted = data |> :erlang.term_to_binary() |> MyApp.Vault.encrypt!()
-    row = %MyApp.TelegramSession{account_id: account_id, data: encrypted}
+  def save(account_id, %Data{} = data) do
+    encrypted = data |> :erlang.term_to_binary() |> Vault.encrypt!()
 
-    case MyApp.Repo.insert(row, on_conflict: {:replace, [:data]}, conflict_target: :account_id) do
-      {:ok, _row} -> :ok
-      {:error, changeset} -> {:error, changeset}
-    end
+    safely(fn ->
+      Repo.insert!(%TelegramSession{account_id: account_id, data: encrypted},
+        on_conflict: {:replace, [:data, :updated_at]},
+        conflict_target: :account_id
+      )
+    end)
   end
-end
-```
 
-`save/2` is called every few seconds while updates arrive (unless the storage has the
-optional `save_progress/2` for those saves), and on stop. The three optional
-peer callbacks (`load_peers/1`, `put_peers/2`, `clear_peers/1`) keep the peer cache across
-restarts; without them, ids seen in an earlier run may need a username or phone again.
-`put_peers/2` gets only the peers that changed since the last call, so it's an upsert:
-
-```elixir
-  # In MyApp.TelegramStorage. A table telegram_peers with a unique index on
-  # [:account_id, :type, :id], and access_hash as a bigint. Phones are personal data.
   @impl true
   def load_peers(account_id) do
-    query = from p in MyApp.TelegramPeer, where: p.account_id == ^account_id
-    {:ok, query |> MyApp.Repo.all() |> Enum.map(&to_peer/1)}
+    rows = Repo.all(from p in TelegramPeer, where: p.account_id == ^account_id)
+    fields = [:type, :id, :access_hash, :min?, :usernames, :phone]
+    {:ok, for(row <- rows, do: struct!(Peer, Map.take(row, fields)))}
   end
 
+  # Only the peers that changed since the last call.
   @impl true
   def put_peers(account_id, peers) do
-    rows =
-      for %Telixir.Storage.Peer{} = peer <- peers do
-        peer
-        |> Map.take([:id, :access_hash, :min?, :usernames, :phone])
-        |> Map.merge(%{account_id: account_id, type: Atom.to_string(peer.type)})
+    rows = for peer <- peers, do: peer |> Map.from_struct() |> Map.put(:account_id, account_id)
+
+    safely(fn ->
+      # Postgres takes up to 65,535 parameters in one query, and a row has 7.
+      for batch <- Enum.chunk_every(rows, 5_000) do
+        Repo.insert_all(TelegramPeer, batch,
+          on_conflict: {:replace_all_except, @peer_key},
+          conflict_target: @peer_key
+        )
       end
-
-    MyApp.Repo.insert_all(MyApp.TelegramPeer, rows,
-      on_conflict: {:replace_all_except, [:account_id, :type, :id]},
-      conflict_target: [:account_id, :type, :id]
-    )
-
-    :ok
+    end)
   end
 
   @impl true
   def clear_peers(account_id) do
-    MyApp.Repo.delete_all(from p in MyApp.TelegramPeer, where: p.account_id == ^account_id)
-    :ok
+    safely(fn -> Repo.delete_all(from p in TelegramPeer, where: p.account_id == ^account_id) end)
   end
 
-  defp to_peer(row) do
-    type = if row.type == "channel", do: :channel, else: :user
-    %Telixir.Storage.Peer{type: type, id: row.id, access_hash: row.access_hash, min?: row.min?,
-      usernames: row.usernames, phone: row.phone}
+  # The client logs a save that failed, keeps the data in memory and saves it all again next time.
+  # An exception would restart it instead.
+  defp safely(write) do
+    write.()
+    :ok
+  rescue
+    error in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, error}
   end
+end
 ```
 
-Batch the insert for large saves (Postgres takes up to 65,535 parameters a query, about
-9,000 rows of these 7 columns). See `Telixir.Storage`.
+Then give each client its own id: `storage: {MyApp.TelegramStorage, account_id: agent.id}`.
+
+`save/2` is called every few seconds while updates arrive (unless the storage
+has the optional `save_progress/2` for those saves), and on stop. See `Telixir.Storage`.

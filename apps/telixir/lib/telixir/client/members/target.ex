@@ -1,6 +1,6 @@
 defmodule Telixir.Client.Members.Target do
   @moduledoc """
-  The peers member requests act on: a group or channel (`chat/3`) and a user (`user/3`),
+  The peers member requests act on: a group or channel (`chat`) and a user (`user`),
   resolved by `Telixir.Client.Resolver` into the input objects Telegram's requests take.
   """
 

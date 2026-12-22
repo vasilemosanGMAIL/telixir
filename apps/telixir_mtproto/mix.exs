@@ -47,7 +47,13 @@ defmodule Telixir.MTProto.MixProject do
 
   # The package's own pages on hexdocs.pm. The root mix.exs builds one site for all four.
   defp docs do
-    [main: "readme", source_ref: "v#{@version}", extras: ["README.md"]]
+    [
+      main: "readme",
+      # This app's folder in the repository, at the tag of this version.
+      source_url_pattern:
+        "#{@source_url}/blob/v#{@version}/apps/telixir_mtproto/%{path}#L%{line}",
+      extras: ["README.md"]
+    ]
   end
 
   # Run "mix help deps" to learn about dependencies.

@@ -1,4 +1,6 @@
 defmodule Telixir.MTProto.Session do
+  # The state machine: each kind of event goes to the module that handles it.
+  # credo:disable-for-this-file Credo.Check.Refactor.ModuleDependencies
   @moduledoc """
   One MTProto session with one DC, as a `:gen_statem`: it connects, creates an auth key when
   it has none, encrypts requests, matches results to callers, acks what the server sends,
@@ -41,6 +43,7 @@ defmodule Telixir.MTProto.Session do
   alias Telixir.MTProto.Session.Outbox
   alias Telixir.MTProto.Session.Pending
   alias Telixir.MTProto.Session.Receiver
+  alias Telixir.MTProto.Session.Recovery
   alias Telixir.MTProto.Transport
 
   @default_timeout 30_000
@@ -210,7 +213,7 @@ defmodule Telixir.MTProto.Session do
 
     case Outbox.send_plain(%{data | handshake: handshake}, body) do
       {:keep_state, sent} ->
-        {:keep_state, sent, [{:state_timeout, sent.handshake_timeout, :expired}]}
+        {:keep_state, sent, [{:state_timeout, elem(sent.timeouts, 0), :expired}]}
 
       disconnected ->
         disconnected
@@ -229,6 +232,11 @@ defmodule Telixir.MTProto.Session do
     do: Outbox.send_keepalive(data)
 
   defp do_handle_event({:timeout, :ack}, :flush, :connected, data), do: Outbox.flush_acks(data)
+
+  defp do_handle_event({:timeout, :answers}, :ask, :connected, data), do: Recovery.ask(data)
+
+  # A new connection starts with none to ask for (Outbox.disconnected/1).
+  defp do_handle_event({:timeout, :answers}, :ask, _state, _data), do: :keep_state_and_data
 
   defp do_handle_event({:timeout, :salts}, :fetch, :connected, data), do: Outbox.fetch_salts(data)
 

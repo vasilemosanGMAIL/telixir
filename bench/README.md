@@ -247,6 +247,7 @@ mix run bench/tl_codec.exs
 mix run bench/mtproto_crypto.exs
 mix run bench/tl_vectors.exs
 mix run bench/session_bookkeeping.exs
+mix run bench/session_containers.exs
 mix run bench/updates_engine.exs
 mix run bench/transport_receive.exs
 mix run bench/transport.exs

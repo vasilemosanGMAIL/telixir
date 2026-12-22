@@ -24,7 +24,8 @@ defmodule FakeTelegram do
   `updates.getDifference` with the results queued by `script_difference/2` (then
   `updates.differenceEmpty`), `updates.getChannelDifference` with those queued by
   `script_channel_difference/2`; `push_updates/2` sends an `Updates` object to the client.
-    * `:dc` - this DC's id (default 2); `:other_dcs` - `[{id, port}]` listed in the config
+    * `:dc` - this DC's id (default 2); `:other_dcs` - `[{id, port}]` listed in the config,
+      and `:config` - other fields of it
 
   Peers: `:directory` lists the TL `user`, `chat` and `channel` objects the server knows
   (`directory_user/2`, `directory_channel/2` build them). `contacts.resolveUsername`,
@@ -139,6 +140,7 @@ defmodule FakeTelegram do
     base = %{
       dc: Keyword.get(opts, :dc, 2),
       other_dcs: Keyword.get(opts, :other_dcs, []),
+      config: Keyword.get(opts, :config, []),
       accounts: accounts,
       bot_tokens: Keyword.get(opts, :bot_tokens, %{}),
       migrate: Keyword.get(opts, :migrate, %{}),
@@ -218,6 +220,10 @@ defmodule FakeTelegram do
   @doc "The `messages.sendMessage` requests received, oldest first."
   @spec sent(%{state: pid()}) :: [map()]
   def sent(%{state: state}), do: Agent.get(state, &Enum.reverse(&1.sent))
+
+  @doc "Changes fields of the config the server answers with from now on."
+  @spec put_config(%{state: pid()}, keyword()) :: :ok
+  def put_config(%{state: state}, fields), do: Agent.update(state, &%{&1 | config: fields})
 
   @doc "Every request received, as `{method, request}`, oldest first."
   @spec requests(%{state: pid()}) :: [{atom(), map()}]
@@ -517,7 +523,8 @@ defmodule FakeTelegram do
     others = for {id, port} <- fake.other_dcs, do: dc_option(id, port)
     cdns = for {id, port} <- fake.cdn_dcs, do: %{dc_option(id, port) | cdn: true}
     options = [dc_option(fake.dc, 443) | others] ++ cdns
-    Defaults.object(:config, this_dc: fake.dc, test_mode: true, dc_options: options)
+    fields = [this_dc: fake.dc, test_mode: true, dc_options: options]
+    Defaults.object(:config, Keyword.merge(fields, fake.config))
   end
 
   defp handle(state, %{_: :"auth.sendCode", phone_number: phone}) do

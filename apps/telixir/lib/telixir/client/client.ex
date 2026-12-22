@@ -20,6 +20,7 @@ defmodule Telixir.Client.Client do
   alias Telixir.Client.PeerSaver
   alias Telixir.Client.PeerStore
   alias Telixir.Client.Saving
+  alias Telixir.Client.ServerConfig
   alias Telixir.Client.Waiting
   alias Telixir.MTProto.Redact
   alias Telixir.MTProto.Session
@@ -180,6 +181,17 @@ defmodule Telixir.Client.Client do
     |> GenServer.cast({:dc_imported, dc_id, session})
   end
 
+  @doc """
+  Hands over an `updateConfig` or `updateDcOptions` (from `Telixir.Client.Updates`, which decodes
+  the updates).
+  """
+  @spec server_config(term(), map()) :: :ok
+  def server_config(client, update) do
+    client
+    |> Lookup.via()
+    |> GenServer.cast({:server_config, update})
+  end
+
   @doc "The client's config (holds the API hash: don't log it)."
   @spec config(term()) :: Config.t() | {:error, Telixir.Error.t()}
   def config(client), do: Lookup.call(client, :config, 5_000)
@@ -258,6 +270,7 @@ defmodule Telixir.Client.Client do
         login_watchers: %{},
         init: nil,
         tl_config: nil,
+        refresh: %ServerConfig{},
         dc_sessions: %{},
         peer_saver: PeerSaver.new()
       }
@@ -429,6 +442,12 @@ defmodule Telixir.Client.Client do
     end
   end
 
+  defp do_handle_cast({:server_config, %{_: :updateDcOptions, dc_options: options}}, state),
+    do: {:noreply, ServerConfig.changed(state, options)}
+
+  defp do_handle_cast({:server_config, %{_: :updateConfig}}, state),
+    do: {:noreply, ServerConfig.changed(state)}
+
   # Only for the session it was imported on: a replaced one needs its own import.
   defp do_handle_cast({:dc_imported, dc_id, session}, state) do
     case state.dc_sessions do
@@ -445,8 +464,15 @@ defmodule Telixir.Client.Client do
 
   defp do_handle_info({ref, result}, %{init: ref} = state) do
     Process.demonitor(ref, [:flush])
-    {:noreply, Connection.initialized(%{state | init: nil}, result)}
+    {:noreply, initialized(%{state | init: nil}, result)}
   end
+
+  defp do_handle_info({ref, result}, %{refresh: %{task: ref}} = state) when ref != nil do
+    Process.demonitor(ref, [:flush])
+    {:noreply, ServerConfig.answered(state, result)}
+  end
+
+  defp do_handle_info(:refresh_config, state), do: {:noreply, ServerConfig.ask(state)}
 
   defp do_handle_info({:wait_expired, ref}, state), do: {:noreply, Waiting.remove(state, ref)}
 
@@ -558,6 +584,15 @@ defmodule Telixir.Client.Client do
 
   defp do_handle_info({:telixir_mtproto, _session, _event}, state), do: {:noreply, state}
   defp do_handle_info(_message, state), do: {:noreply, state}
+
+  # The addresses first: they're in place when callers waiting for the session get it.
+  defp initialized(state, {:ok, config} = result) do
+    state
+    |> ServerConfig.taken(config)
+    |> Connection.initialized(result)
+  end
+
+  defp initialized(state, {:error, _error} = result), do: Connection.initialized(state, result)
 
   defp move_and_wait(state, address, from, deadline) do
     moved = Connection.move(state, address)

@@ -7,6 +7,8 @@ defmodule Telixir.MTProto.FakeDC do
   actions:
 
     * `{:send, body}` - an encrypted message from the server (content-related, odd seq_no)
+    * `{:send_as, msg_id, body}` - the same with a message id of the test's choice (odd): a
+      message the server announced, or sends again
     * `{:raw, bytes}` - bytes written as they are (for transport errors)
     * `:close` - close the connection
 
@@ -294,6 +296,13 @@ defmodule Telixir.MTProto.FakeDC do
 
   defp run([{:raw, bytes} | rest], socket, key, message, ctx) do
     :ok = :gen_tcp.send(socket, bytes)
+    run(rest, socket, key, message, ctx)
+  end
+
+  defp run([{:send_as, msg_id, body} | rest], socket, key, message, ctx) do
+    header = %{salt: message.salt, session_id: message.session_id, msg_id: msg_id, seq_no: 1}
+    packet = EncryptedMessage.encrypt(key, header, body, :server)
+    :ok = :gen_tcp.send(socket, frame(packet))
     run(rest, socket, key, message, ctx)
   end
 

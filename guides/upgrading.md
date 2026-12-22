@@ -49,7 +49,7 @@ the default folder of test accounts (`~/.tg_test`) keep their names, so nobody l
 | `tl` / `TL` | `telixir_tl` / `Telixir.TL` |
 
 Update dependencies, lockfiles, module references and configuration
-(`config :telixir_test, accounts: ...`). The login command is `mix telixir.login NAME`, and the
+(`config :telixir_test, accounts: ...`). The login command is `MIX_ENV=test mix telixir.login NAME`, and the
 ExUnit context has `telixir_client` instead of `tg_client`. There are no aliases for the old
 names.
 

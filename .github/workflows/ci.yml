@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -124,6 +125,12 @@ jobs:
       # The same script as in CONTRIBUTING.md, "Releasing": the tarballs that get published.
       - name: Install and test the packages
         run: tools/packages.sh check
+
+      # On a tag, the version and the changelog must match it too.
+      - name: Check the published docs and the version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: elixir tools/release_check.exs ${TAG:+"$TAG"}
 
   # The oldest supported versions, a pair in between, and Windows on the newest.
   compatibility:

@@ -4,7 +4,7 @@ defmodule Telixir.Test.Buttons do
   # the count is the two backends, and splitting by backend would split the public module.
   # credo:disable-for-this-file Credo.Check.Refactor.ModuleDependencies
   @moduledoc """
-  Pressing buttons in a `Telixir.Test.Case` test, imported in its tests: `click!/3` presses one
+  Pressing buttons in a `Telixir.Test.Case` test, imported in its tests: `click!` presses one
   under a message, paced and recorded in the test's chat, and fails the test with the
   conversation so far when it can't.
   """

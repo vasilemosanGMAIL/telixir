@@ -99,6 +99,18 @@ defmodule Telixir.MTProto.Service do
   @spec future_salts() :: nonempty_list(iodata())
   def future_salts, do: MTProto.encode(%{_: :get_future_salts, num: 32})
 
+  @doc "A `msg_resend_req` body: asks the server to send its messages `msg_ids` again."
+  @spec resend_request([integer()]) :: nonempty_list(iodata())
+  def resend_request(msg_ids), do: MTProto.encode(%{_: :msg_resend_req, msg_ids: msg_ids})
+
+  @doc """
+  A `msgs_state_info` body answering message `req_msg_id`: one status byte per message asked
+  about (`Telixir.MTProto.Session.Seen.statuses/2`).
+  """
+  @spec state_info(integer(), binary()) :: nonempty_list(iodata())
+  def state_info(req_msg_id, statuses),
+    do: MTProto.encode(%{_: :msgs_state_info, req_msg_id: req_msg_id, info: statuses})
+
   @doc """
   A container body for already numbered messages.
 

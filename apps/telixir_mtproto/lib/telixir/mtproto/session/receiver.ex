@@ -1,4 +1,6 @@
 defmodule Telixir.MTProto.Session.Receiver do
+  # Each effect of the inbox goes to the module that carries it out.
+  # credo:disable-for-this-file Credo.Check.Refactor.ModuleDependencies
   @moduledoc """
   The receiving side of `Telixir.MTProto.Session`: splits the TCP stream into packets, feeds the auth
   key exchange or decrypts messages, and carries out what `Telixir.MTProto.Session.Inbox` asks for.
@@ -11,6 +13,7 @@ defmodule Telixir.MTProto.Session.Receiver do
   alias Telixir.MTProto.Session.Data
   alias Telixir.MTProto.Session.Inbox
   alias Telixir.MTProto.Session.Outbox
+  alias Telixir.MTProto.Session.Recovery
   alias Telixir.MTProto.Transport
   alias Telixir.MTProto.Transport.Intermediate
 
@@ -93,12 +96,16 @@ defmodule Telixir.MTProto.Session.Receiver do
 
   defp effect({:timer, timer}, {data, actions}), do: {data, [timer | actions]}
 
-  defp effect({:resend, msg_id}, {data, actions}) do
-    case Outbox.resend(data, msg_id) do
-      {:keep_state, next} -> {next, actions}
-      disconnected -> {:disconnected, disconnected, actions}
-    end
-  end
+  defp effect({:resend, msg_id}, {data, actions}), do: sent(Outbox.resend(data, msg_id), actions)
+
+  defp effect({:repeat, msg_ids}, {data, actions}),
+    do: sent(Recovery.repeat(data, msg_ids), actions)
+
+  defp effect({:send, body}, {data, actions}),
+    do: sent(Outbox.send_service(data, body, false), actions)
+
+  defp sent({:keep_state, next}, actions), do: {next, actions}
+  defp sent(disconnected, actions), do: {:disconnected, disconnected, actions}
 
   defp handshake(data, packet) do
     with {:ok, _msg_id, body} <- PlainMessage.unwrap(packet),

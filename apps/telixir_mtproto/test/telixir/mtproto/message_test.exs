@@ -162,19 +162,150 @@ defmodule Telixir.MTProto.MessageTest do
       {:ok, data: data}
     end
 
-    test "detailed info is acked, unknown results and service messages are dropped", %{data: data} do
-      info =
-        FakeDC.encode(%{
-          _: :msg_detailed_info,
-          msg_id: 1,
-          answer_msg_id: 77,
-          bytes: 4,
-          status: 0
-        })
+    test "an announced answer that was received is acked again, and not asked for", %{data: data} do
+      {tracked, from} = track(data, 8)
+      answer = %{message(tracked, rpc_result(8, "abcd"), 1) | msg_id: 77}
+      {answered, [{:reply, ^from, {:ok, "abcd"}}]} = Inbox.handle(tracked, answer)
+      flushed = %{answered | acks: [], ack_count: 0}
 
-      {next, []} = Inbox.handle(data, message(data, info, 2))
-      assert next.acks == [77]
+      for notice <- [detailed(8, 77), new_detailed(77)] do
+        assert {next, []} = Inbox.handle(flushed, message(flushed, notice, 2))
+        assert next.acks == [77]
+        assert next.wanted == %{}
+      end
+    end
 
+    test "one received inside a container counts as received", %{data: data} do
+      {tracked, from} = track(data, 8)
+      body = container([%{msg_id: 77, seq_no: 1, body: rpc_result(8, "abcd")}])
+      {answered, [{:reply, ^from, _reply}]} = Inbox.handle(tracked, message(tracked, body, 2))
+
+      notice = %{message(answered, detailed(8, 77), 2) | msg_id: 1_005}
+      assert {next, []} = Inbox.handle(answered, notice)
+      assert next.acks == [77, 77]
+    end
+
+    test "one still needed is asked for, not acked; once it comes, acked", %{data: data} do
+      {tracked, from} = track(data, 8)
+      {next, effects} = Inbox.handle(tracked, message(tracked, detailed(8, 77), 2))
+      assert effects == [{:timer, {{:timeout, :answers}, 0, :ask}}]
+      assert next.acks == []
+      assert %{77 => {8, 0, _now}} = next.wanted
+
+      # The server says it again: nothing more to do.
+      again = %{message(next, detailed(8, 77), 2) | msg_id: 1_005}
+      assert {same, []} = Inbox.handle(next, again)
+      assert same.acks == []
+      assert same.wanted == next.wanted
+
+      answer = %{message(same, rpc_result(8, "abcd"), 1) | msg_id: 77}
+      assert {done, [{:reply, ^from, {:ok, "abcd"}}]} = Inbox.handle(same, answer)
+      assert done.acks == [77]
+      assert done.wanted == %{}
+    end
+
+    test "a new message the server announces is asked for too", %{data: data} do
+      assert {next, [{:timer, _ask}]} = Inbox.handle(data, message(data, new_detailed(77), 2))
+      assert next.acks == []
+
+      update = %{message(next, FakeDC.encode(%{_: :updatesTooLong}), 1) | msg_id: 77}
+      assert {done, [{:update, _body}]} = Inbox.handle(next, update)
+      assert done.acks == [77]
+      assert done.wanted == %{}
+    end
+
+    test "an answer nobody waits for: neither acked nor asked for", %{data: data} do
+      # Its caller timed out (or the request was sent again under another id).
+      assert {next, []} = Inbox.handle(data, message(data, detailed(8, 77), 2))
+      assert next.acks == []
+      assert next.wanted == %{}
+    end
+
+    test "an announced id that can't be the server's is ignored", %{data: data} do
+      {tracked, _from} = track(data, 8)
+
+      for id <- [0, 76] do
+        assert {next, []} = Inbox.handle(tracked, message(tracked, detailed(8, id), 2))
+        assert {next.acks, next.wanted} == {[], %{}}
+      end
+    end
+
+    test "a message older than the ids kept: a result still counts, another only if asked for",
+         %{data: data} do
+      {tracked, from} = track(data, 8)
+      seen = Enum.reduce(1..512, nil, fn id, acc -> elem(Seen.check(acc, id * 4 + 1), 1) end)
+      full = %{tracked | seen: seen}
+
+      result = %{message(full, rpc_result(8, "abcd"), 1) | msg_id: 77}
+      assert {next, [{:reply, ^from, {:ok, "abcd"}}]} = Inbox.handle(full, result)
+      # Replayed: its request is gone.
+      assert {_data, []} = Inbox.handle(next, result)
+
+      update = %{message(full, FakeDC.encode(%{_: :updatesTooLong}), 1) | msg_id: 81}
+      assert {_data, []} = Inbox.handle(full, update)
+
+      notice = %{message(full, new_detailed(81), 2) | msg_id: 3_001}
+      {asked, [{:timer, _ask}]} = Inbox.handle(full, notice)
+      assert {done, [{:update, _body}]} = Inbox.handle(asked, update)
+      assert done.wanted == %{}
+      # Asked for once, so taken once.
+      assert {_data, []} = Inbox.handle(done, update)
+
+      # Sent again inside a new container: not a replay.
+      body = container([%{msg_id: 85, seq_no: 1, body: FakeDC.encode(%{_: :updatesTooLong})}])
+
+      assert {_data, [{:update, _body}]} =
+               Inbox.handle(full, %{message(full, body, 2) | msg_id: 3_005})
+    end
+
+    test "an inner message sent again in another container is only acked again", %{data: data} do
+      inner = %{msg_id: 77, seq_no: 1, body: FakeDC.encode(%{_: :updatesTooLong})}
+      {next, [{:update, _body}]} = Inbox.handle(data, message(data, container([inner]), 2))
+      again = %{message(next, container([inner]), 2) | msg_id: 1_005}
+      assert {resent, []} = Inbox.handle(next, again)
+      assert resent.acks == [77, 77]
+    end
+
+    test "msgs_state_req: one state per message asked about", %{data: data} do
+      question = FakeDC.encode(%{_: :msgs_state_req, msg_ids: [1_001, 1_005, 8]})
+      assert {_data, [{:send, info}]} = Inbox.handle(data, message(data, question, 1))
+      assert decoded(info) == %{_: :msgs_state_info, req_msg_id: 1_001, info: <<4, 3, 1>>}
+    end
+
+    test "msg_resend_req: all still pending, so repeated, each once", %{data: data} do
+      {first, _from} = track(data, 8)
+      {both, _from} = track(first, 12)
+      question = FakeDC.encode(%{_: :msg_resend_req, msg_ids: [12, 8, 12]})
+      assert {next, [{:repeat, [12, 8]}]} = Inbox.handle(both, message(both, question, 1))
+      assert next.pending == both.pending
+    end
+
+    test "msg_resend_req with a request that's gone: the state of all, nothing repeated",
+         %{data: data} do
+      {tracked, _from} = track(data, 8)
+
+      for ids <- [[8, 12], [77]] do
+        question = FakeDC.encode(%{_: :msg_resend_req, msg_ids: ids})
+        assert {_data, [{:send, info}]} = Inbox.handle(tracked, message(tracked, question, 1))
+        assert %{_: :msgs_state_info, info: states} = decoded(info)
+        assert byte_size(states) == length(ids)
+      end
+    end
+
+    test "questions about nothing, or more messages than the spec allows, get no answer",
+         %{data: data} do
+      for name <- [:msgs_state_req, :msg_resend_req], count <- [0, 8_193] do
+        ids = List.duplicate(77, count)
+        question = FakeDC.encode(%{_: name, msg_ids: ids})
+        assert {_data, []} = Inbox.handle(data, message(data, question, 1))
+      end
+
+      most = FakeDC.encode(%{_: :msgs_state_req, msg_ids: List.duplicate(77, 8_192)})
+      assert {_data, [{:send, info}]} = Inbox.handle(data, message(data, most, 1))
+      assert byte_size(decoded(info).info) == 8_192
+    end
+
+    test "unknown results and service messages are dropped", %{data: data} do
       unknown = rpc_result(12_345, "abcd")
       assert {_data, []} = Inbox.handle(data, message(data, unknown, 1))
 
@@ -183,6 +314,9 @@ defmodule Telixir.MTProto.MessageTest do
 
       assert {_data, []} =
                Inbox.handle(data, message(data, <<0x73F1F8DC::little-32, 2::little-32>>, 2))
+
+      all = FakeDC.encode(%{_: :msgs_all_info, msg_ids: [8], info: <<2>>})
+      assert {_data, []} = Inbox.handle(data, message(data, all, 2))
     end
 
     test "future_salts: the valid salt at once, and a timer for the next", %{data: data} do
@@ -322,15 +456,15 @@ defmodule Telixir.MTProto.MessageTest do
   end
 
   describe "Session.Seen" do
-    test "keeps at least the last 256 ids; an older one counts as seen" do
+    test "keeps at least the last 256 ids; an older one is :old, not new" do
       # Ids 5, 9, ..., 2_049: the 512th trims the list to the newest 256 (1_029 and up).
       seen = Enum.reduce(1..512, nil, fn id, acc -> elem(Seen.check(acc, id * 4 + 1), 1) end)
 
       # Kept as offsets from the first id, 5.
       assert {256, 1_020, 5, [2_044 | _older]} = seen
-      assert Seen.check(seen, 5) == :seen
-      assert Seen.check(seen, 1_023) == :seen
-      assert Seen.check(seen, 1_025) == :seen
+      assert Seen.check(seen, 5) == :old
+      assert Seen.check(seen, 1_023) == :old
+      assert Seen.check(seen, 1_025) == :old
       assert Seen.check(seen, 1_029) == :seen
       # Late but newer than the floor: new once.
       assert {:new, late} = Seen.check(seen, 1_027)
@@ -368,6 +502,16 @@ defmodule Telixir.MTProto.MessageTest do
       assert {2, nil, 100, [0, -60]} = lower
     end
 
+    test "states: received, missed, newer than all, too old, and ids that aren't the server's" do
+      seen = Enum.reduce(1..512, nil, fn id, acc -> elem(Seen.check(acc, id * 4 + 1), 1) end)
+      assert Seen.statuses(seen, [2_049, 2_047, 2_053, 5, 8]) == <<4, 2, 3, 1, 1>>
+      assert Seen.statuses(nil, [5, 8]) == <<3, 1>>
+      assert Seen.statuses(seen, []) == <<>>
+      assert Seen.member?(seen, 2_049)
+      refute Seen.member?(seen, 5)
+      refute Seen.member?(nil, 5)
+    end
+
     property "an id is never new twice, in any order" do
       # A wide fixed range: integer() alone draws from a range that grows with the generation
       # size, too small early on for 300 distinct values (StreamData gives up after 10 repeats).
@@ -382,9 +526,41 @@ defmodule Telixir.MTProto.MessageTest do
 
         # Every id is new until the list is first trimmed, and none of them is new again.
         assert news >= min(length(ids), 512)
-        assert Enum.all?(ids, &(Seen.check(seen, &1) == :seen))
+        assert Enum.all?(ids, &(Seen.check(seen, &1) in [:seen, :old]))
       end
     end
+  end
+
+  # A request sent as message `msg_id`, and its caller.
+  defp track(data, msg_id) do
+    from = {self(), make_ref()}
+    {:ok, admitted, request} = Pending.admit(data, from, "", :rpc, :infinity)
+    {Data.track(admitted, msg_id, %{request | seq_no: 1}), from}
+  end
+
+  defp detailed(msg_id, answer_id) do
+    FakeDC.encode(%{
+      _: :msg_detailed_info,
+      msg_id: msg_id,
+      answer_msg_id: answer_id,
+      bytes: 4,
+      status: 0
+    })
+  end
+
+  defp new_detailed(answer_id),
+    do: FakeDC.encode(%{_: :msg_new_detailed_info, answer_msg_id: answer_id, bytes: 4, status: 0})
+
+  defp container(messages) do
+    messages
+    |> Service.container()
+    |> IO.iodata_to_binary()
+  end
+
+  defp decoded(body) do
+    body
+    |> IO.iodata_to_binary()
+    |> MTProto.decode!()
   end
 
   defp encrypt(auth_key, header, body, sender) do

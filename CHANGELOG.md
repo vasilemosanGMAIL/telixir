@@ -37,7 +37,28 @@ published on Hex; their notes are kept as a record of what the library does and 
 - The README is an introduction, and its details moved to guides: messages, bots, Phoenix and
   testing.
 - Elixir 1.18 on OTP 27 is enough; 0.2.0 needed Elixir 1.20.
+- A new guide, [What is supported](guides/protocol-support.md), lists what is implemented, what was
+  tested only offline, and what is missing.
 - `bench/RESULTS.md` sums up the benchmarks. The raw output is no longer in the repository.
+
+### Fixed
+
+- **An answer the server only announces is no longer lost.** For a large answer, the server may
+  send `msg_detailed_info` instead of the answer. The session acked it as received even when it
+  wasn't, so the caller waited until its timeout. Now it asks for the answer, up to 3 times, and
+  acks it once it comes.
+- **The session answers the server's questions about messages.** `msgs_state_req` gets their state.
+  `msg_resend_req` gets the requests again under the same message ids, so the server can't run one
+  twice.
+- An update sent again inside another container is delivered once.
+- **A running client keeps Telegram's addresses up to date.** It read `help.getConfig` once, at the
+  start. Now it reads it again when it expires and after `updateConfig` or `updateDcOptions`, at
+  random moments so many accounts don't ask at once, and less often while it fails. New addresses
+  go to the running connections as alternatives; a connection that works isn't dropped for them.
+- IPv6 addresses are tried first when Telegram asks for it (`force_try_ipv6`).
+- Documentation: "View source" leads to the right file for every package; `mix telixir.login` is shown
+  with the `MIX_ENV=test` it needs; install examples use `~> 0.3.0`, which doesn't take 0.4; the Ecto
+  storage recipe has its schemas and migration; and the Phoenix guide uses `current_scope`.
 
 ## 0.2.0 — 2026-12-22
 

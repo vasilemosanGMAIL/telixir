@@ -364,6 +364,114 @@ defmodule Telixir.MTProto.SessionTest do
     end
   end
 
+  describe "questions about messages" do
+    test "an announced answer is asked for, not acked, and reaches the caller once it comes" do
+      test = self()
+
+      session =
+        start(fn message, _conn ->
+          case question(message) do
+            %{_: :msg_resend_req, msg_ids: [answer_id]} ->
+              {_answer_id, body} = held_answer()
+              [{:send_as, answer_id, body}]
+
+            _request ->
+              # The fake's own ids are 1 modulo 4: this one can't be the announcement's.
+              answer_id = message.msg_id + 3
+              send(test, {:held, self(), {answer_id, result(message, @nearest)}})
+              [{:send_unacked, detailed(message, answer_id)}]
+          end
+        end)
+
+      task = Task.async(fn -> Session.invoke(session, %{_: :"help.getNearestDc"}) end)
+      assert_receive {:held, dc, {answer_id, _body} = held}
+      assert_receive {:fake_dc, %{body: _request}}
+      assert_receive {:fake_dc, %{body: asked}}
+      assert MTProto.decode!(asked) == %{_: :msg_resend_req, msg_ids: [answer_id]}
+      send(dc, held)
+      assert Task.await(task) == {:ok, @nearest}
+      # The first ack is for the answer, after it came.
+      assert_receive {:fake_dc, %{body: ack}}
+      assert MTProto.decode!(ack) == %{_: :msgs_ack, msg_ids: [answer_id]}
+      assert %{wanted: wanted} = data(session)
+      assert wanted == %{}
+    end
+
+    test "msgs_state_req is answered, without needing an ack" do
+      session =
+        start(fn message, _conn ->
+          case question(message) do
+            %{_: :msgs_state_info} -> []
+            _request -> [{:send, state_req([5])}, {:send, result(message, @nearest)}]
+          end
+        end)
+
+      assert {:ok, @nearest} = Session.invoke(session, %{_: :"help.getNearestDc"})
+      assert_receive {:fake_dc, %{body: _request}}
+      assert_receive {:fake_dc, %{body: body, seq_no: seq_no}}
+      assert %{_: :msgs_state_info, info: <<2>>} = MTProto.decode!(body)
+      assert rem(seq_no, 2) == 0
+    end
+
+    test "msg_resend_req: the same request again, under the same id, inside a container" do
+      session =
+        start(fn message, conn ->
+          case conn.calls do
+            0 -> [{:send, resend_req([message.msg_id])}]
+            _repeated -> [{:send, result(message, @nearest)}]
+          end
+        end)
+
+      assert {:ok, @nearest} = Session.invoke(session, %{_: :"help.getNearestDc"})
+      assert_receive {:fake_dc, %{msg_id: id, seq_no: seq_no, body: body} = first}
+      refute Map.has_key?(first, :container)
+      assert_receive {:fake_dc, %{msg_id: ^id, seq_no: ^seq_no, body: ^body, container: outer}}
+      assert outer > id
+      await_empty(session)
+    end
+
+    test "msg_resend_req repeats at most 1 MiB, one container per large body" do
+      {:ok, ids} = Agent.start_link(fn -> [] end)
+
+      session =
+        start(fn message, conn ->
+          sent = Agent.get_and_update(ids, &{&1, [message.msg_id | &1]})
+          if conn.calls == 4, do: [{:send, resend_req(sent)}], else: []
+        end)
+
+      # Four bodies of 400 KB: two fit under 1 MiB.
+      body = [Api.encode(%{_: :"help.getNearestDc"}), :binary.copy(<<0>>, 400_000)]
+      parent = self()
+
+      callers =
+        for _index <- 1..4, do: spawn(fn -> send(parent, Session.call(session, body, 60_000)) end)
+
+      sent = for _index <- 1..4, do: elem(assert_receive({:fake_dc, _message}), 1).msg_id
+      pinger = spawn(fn -> Session.ping(session) end)
+      assert_receive {:fake_dc, _ping}
+
+      [first, second, third, fourth] = Enum.sort(sent)
+      assert_receive {:fake_dc, %{msg_id: ^first, container: one}}
+      assert_receive {:fake_dc, %{msg_id: ^second, container: two}}
+      assert one != two
+      refute_receive {:fake_dc, %{msg_id: ^third}}
+      refute_received {:fake_dc, %{msg_id: ^fourth}}
+      Enum.each([pinger | callers], &Process.exit(&1, :kill))
+    end
+
+    test "a connection lost while repeating keeps the requests" do
+      session =
+        start(fn message, conn ->
+          case conn.calls do
+            0 -> [{:send, resend_req([message.msg_id])}, :close]
+            _later -> [{:send, result(message, @nearest)}]
+          end
+        end)
+
+      assert {:ok, @nearest} = Session.invoke(session, %{_: :"help.getNearestDc"})
+    end
+  end
+
   describe "without an auth key" do
     test "creates one over the same connection, then answers" do
       dc = FakeDC.start(nil, fn message, _conn -> [{:send, result(message, @nearest)}] end)
@@ -876,6 +984,40 @@ defmodule Telixir.MTProto.SessionTest do
   end
 
   defp result(message, object), do: FakeDC.rpc_result(message.msg_id, FakeDC.encode(object))
+
+  # A service message of the client's, or nil for a request.
+  defp question(message) do
+    case Service.classify(message.body) do
+      {:service, object} -> object
+      _request -> nil
+    end
+  end
+
+  defp held_answer do
+    receive do
+      {id, body} when is_integer(id) -> {id, body}
+    after
+      5_000 -> raise "the test sent no answer"
+    end
+  end
+
+  defp detailed(message, answer_id) do
+    FakeDC.encode(%{
+      _: :msg_detailed_info,
+      msg_id: message.msg_id,
+      answer_msg_id: answer_id,
+      bytes: 100,
+      status: 0
+    })
+  end
+
+  defp state_req(ids), do: FakeDC.encode(%{_: :msgs_state_req, msg_ids: ids})
+  defp resend_req(ids), do: FakeDC.encode(%{_: :msg_resend_req, msg_ids: ids})
+
+  defp data(session) do
+    {_state, data} = :sys.get_state(session)
+    data
+  end
 
   defp bad_salt(message, salt) do
     FakeDC.encode(%{

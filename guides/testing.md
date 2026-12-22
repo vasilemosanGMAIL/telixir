@@ -4,8 +4,11 @@
 real one, by hand. Add it for tests only:
 
 ```elixir
-{:telixir_test, "~> 0.3", only: :test}
+{:telixir_test, "~> 0.3.0", only: :test}
 ```
+
+With `only: :test`, its Mix task exists only in the test environment: run
+`MIX_ENV=test mix telixir.login agent`.
 
 ## Offline, with a fake Telegram
 
@@ -41,8 +44,9 @@ refusals (`MESSAGE_NOT_MODIFIED`, `QUERY_ID_INVALID`, ...). A method it doesn't 
 
 ## Live, with a real account
 
-`use Telixir.Test.Case` drives a real bot from a real account. The setup, from the test account to
-running it in CI, is in the
+`use Telixir.Test.Case` drives a real bot from a real account. Run it yourself before a
+release, not in CI: it needs a session that is a full login to the account, and two runs at once
+would read each other's messages. The setup is in the
 [`telixir_test` README](https://github.com/vasilemosanGMAIL/telixir/blob/main/apps/telixir_test/README.md).
 
 ### Live test pacing and teardown

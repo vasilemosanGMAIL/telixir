@@ -77,6 +77,19 @@ healthy load, silence, forced reconnects and server errors, with the same accoun
 It shows no leak in this scenario. It doesn't replace a long run against real Telegram, which
 hasn't been done.
 
+## Containers in the session
+
+`bench/session_containers.exs` on the Mac, 22 December 2026: 1,000 small updates in containers of
+10, classified, acked and checked against the ids already handled, without decryption.
+
+| | Time | Memory |
+|---|---|---|
+| Only the container's id checked | 160 µs | 0.66 MB |
+| Each inner message's id checked too | 266 µs | 1.04 MB |
+
+That's 0.1 µs more a message, accepted because the session must know which messages it has: it may
+ack an announced answer only if it was received. Messages outside containers cost the same as before.
+
 ## Windows and many schedulers
 
 On Windows the client stops scaling at about 8 parallel workers. The VM has no carrier cache for

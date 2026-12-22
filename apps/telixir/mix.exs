@@ -55,7 +55,7 @@ defmodule Telixir.MixProject do
   defp docs do
     [
       main: "readme",
-      source_ref: "v#{@version}",
+      source_url_pattern: &source_url/2,
       extras:
         ["../../README.md"] ++
           Path.wildcard("../../guides/*.md") ++
@@ -69,6 +69,11 @@ defmodule Telixir.MixProject do
       groups_for_extras: [Guides: ~r{guides/}]
     ]
   end
+
+  # At the tag of this version. The guides are outside this app's folder.
+  defp source_url("../../" <> path, line), do: repository_url(path, line)
+  defp source_url(path, line), do: repository_url("apps/telixir/#{path}", line)
+  defp repository_url(path, line), do: "#{@source_url}/blob/v#{@version}/#{path}#L#{line}"
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do

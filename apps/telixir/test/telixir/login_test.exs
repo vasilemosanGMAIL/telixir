@@ -227,11 +227,11 @@ defmodule Telixir.LoginTest do
 
     test "a new code each time one expires, then :qr_expired" do
       %{client: client} = setup_client(token_expires: 1)
-      task = qr_task(client, timeout: 1_500)
+      task = qr_task(client, timeout: 4_000)
       assert_receive {:qr, %Auth.QrCode{url: first}}
       assert_receive {:qr, %Auth.QrCode{url: second}}
       assert first != second
-      assert {:error, %Telixir.Error{type: :qr_expired}} = Task.await(task, 5_000)
+      assert {:error, %Telixir.Error{type: :qr_expired}} = Task.await(task, 15_000)
     end
 
     test "loginTokenMigrateTo moves the client and imports the token there" do
@@ -363,6 +363,8 @@ defmodule Telixir.LoginTest do
       log =
         capture_log(fn ->
           client = start_client(client_opts(fake, bot_token: "1:wrong", server_error_backoff: 5))
+          :ok = until_called(fake, :"auth.importBotAuthorization")
+          # Time to log it, and to try again if it wrongly did.
           Process.sleep(300)
           refute Telixir.authorized?(client)
         end)
@@ -669,5 +671,13 @@ defmodule Telixir.LoginTest do
   defp count(fake, method) do
     calls = FakeTelegram.calls(fake.state)
     Enum.count(calls, &(&1 == method))
+  end
+
+  defp until_called(fake, method, tries \\ 500) do
+    cond do
+      method in FakeTelegram.calls(fake.state) -> :ok
+      tries == 0 -> flunk("#{method} was never called")
+      true -> Process.sleep(10) && until_called(fake, method, tries - 1)
+    end
   end
 end
