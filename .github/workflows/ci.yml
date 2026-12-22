@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# A newer commit replaces a pull request's run. Runs on main finish: they fill the caches.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -20,151 +21,162 @@ defaults:
 env:
   MIX_ENV: test
 
+# static, dialyzer and test are the three parts of `mix precommit`, side by side.
 jobs:
-  quality:
-    name: Quality and package installation
+  static:
+    name: Static analysis
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Erlang and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          version-file: .tool-versions
-          version-type: strict
+      - name: Set up Elixir
+        id: setup
+        uses: ./.github/actions/setup
 
-      - name: Restore dependencies and compilation
-        id: build-cache
+      - name: Run static checks
+        run: mix ci.static
+
+      # The one writer of the build cache that every job on this pair of versions reads.
+      - name: Save the build cache
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.setup.outputs.build-key }}
+          hit: ${{ steps.setup.outputs.build-hit }}
+
+  dialyzer:
+    name: Dialyzer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Elixir
+        id: setup
+        uses: ./.github/actions/setup
+
+      # Building these takes minutes, updating them seconds: any older ones for the same versions
+      # of Erlang and Elixir will do.
+      - name: Restore PLTs
+        id: plts
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            deps
-            _build/test
-          key: ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('.tool-versions', 'mix.lock') }}-${{ hashFiles('mix.exs', 'apps/**/mix.exs', 'apps/**/lib/**', 'config/**') }}
+          path: priv/plts
+          key: plts-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.versions }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('.tool-versions', 'mix.lock') }}-
+            plts-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.versions }}-
 
-      - name: Restore Dialyzer PLTs
-        id: plt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: priv/plts
-          key: ${{ runner.os }}-${{ runner.arch }}-plt-v1-${{ hashFiles('.tool-versions', 'mix.lock', 'mix.exs', 'apps/**/mix.exs') }}
+      - name: Run Dialyzer
+        run: mix ci.dialyzer
 
-      - name: Fetch locked dependencies
-        run: mix deps.get --check-locked
-
-      - name: Run complete quality gate
-        id: quality
-        run: mix precommit
-
-      # The same script as in CONTRIBUTING.md, "Releasing": the tarballs that get published.
-      - name: Install and test the Hex packages
-        run: tools/packages.sh check
-
-      # Only a successful push to main may populate reusable caches. PRs restore only.
-      - name: Save dependencies and compilation
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build/test
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
-
-      - name: Save Dialyzer PLTs
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.plt-cache.outputs.cache-hit != 'true'
+      - name: Save PLTs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.plts.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: priv/plts
-          key: ${{ steps.plt-cache.outputs.cache-primary-key }}
+          key: ${{ steps.plts.outputs.cache-primary-key }}
+
+  test:
+    name: Tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Elixir
+        uses: ./.github/actions/setup
+
+      - name: Run the offline tests with coverage
+        id: test
+        run: mix ci.test
 
       - name: Upload coverage reports
-        if: always() && steps.quality.outcome != 'skipped'
+        if: always() && steps.test.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ github.run_id }}-${{ github.run_attempt }}
           path: apps/*/cover/
-          if-no-files-found: ${{ steps.quality.outcome == 'success' && 'error' || 'ignore' }}
+          if-no-files-found: ${{ steps.test.outcome == 'success' && 'error' || 'ignore' }}
           retention-days: 7
 
-  # The oldest supported versions, and a pair in between. The quality job covers the newest.
-  compatibility:
-    name: Elixir ${{ matrix.elixir }} on OTP ${{ matrix.otp }}
+  packages:
+    name: Hex packages
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Elixir
+        uses: ./.github/actions/setup
+
+      # The same script as in CONTRIBUTING.md, "Releasing": the tarballs that get published.
+      - name: Install and test the packages
+        run: tools/packages.sh check
+
+  # The oldest supported versions, a pair in between, and Windows on the newest.
+  compatibility:
+    name: Elixir ${{ matrix.elixir || 'current' }} on ${{ matrix.otp && format('OTP {0}', matrix.otp) || 'Windows' }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - elixir: "1.18"
+          - os: ubuntu-24.04
+            elixir: "1.18"
             otp: "27"
-          - elixir: "1.19"
+          - os: ubuntu-24.04
+            elixir: "1.19"
             otp: "28"
+          - os: windows-2025
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Erlang and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      - name: Set up Elixir
+        id: setup
+        uses: ./.github/actions/setup
         with:
           elixir-version: ${{ matrix.elixir }}
           otp-version: ${{ matrix.otp }}
 
-      - name: Fetch and compile locked dependencies
-        run: |
-          mix deps.get --check-locked
-          mix deps.compile
-
       - name: Compile
-        run: mix compile --warnings-as-errors
+        run: mix compile --warnings-as-errors --all-warnings
 
       - name: Run the offline tests
         run: mix test --warnings-as-errors
 
       - name: Install and test the Hex packages
+        if: runner.os == 'Linux'
         run: tools/packages.sh check
 
-  windows:
-    name: Windows
-    runs-on: windows-2025
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Save the build cache
+        uses: ./.github/actions/save-build
         with:
-          persist-credentials: false
+          key: ${{ steps.setup.outputs.build-key }}
+          hit: ${{ steps.setup.outputs.build-hit }}
 
-      - name: Set up Erlang and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          version-file: .tool-versions
-          version-type: strict
-
-      - name: Fetch and compile locked dependencies
-        run: |
-          mix deps.get --check-locked
-          mix deps.compile
-
-      - name: Compile
-        run: mix compile --warnings-as-errors
-
-      - name: Run the offline tests
-        run: mix test --warnings-as-errors
-
-  secrets:
-    name: Secret scan
+  repository:
+    name: Secrets and workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      GITLEAKS_VERSION: 8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+      ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
     steps:
       - name: Checkout with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,12 +184,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Scan every commit
+      - name: Scan every commit for secrets
+        run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo "$GITLEAKS" git . --redact --no-banner
+
+      - name: Check the workflows
+        run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT"
+
+      - name: Check the shell scripts
+        run: >-
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo --entrypoint shellcheck
+          "$ACTIONLINT" tools/*.sh .githooks/*
+
+  # The only check branch protection needs: its name stays when the jobs above change.
+  result:
+    name: CI result
+    if: always()
+    needs: [static, dialyzer, test, packages, compatibility, repository]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/gitleaks.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "$GITLEAKS_SHA256  $archive" | sha256sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" git . --no-banner --redact --exit-code 1
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

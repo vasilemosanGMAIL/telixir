@@ -16,7 +16,8 @@ defmodule TelixirUmbrella.MixProject do
   end
 
   def cli do
-    [preferred_envs: [precommit: :test, "ci.static": :test, "test.e2e": :test]]
+    envs = [:precommit, :"ci.static", :"ci.test", :"ci.dialyzer", :"test.e2e"]
+    [preferred_envs: Enum.map(envs, &{&1, :test})]
   end
 
   # Root deps are dev/test tooling only (`runtime: false`); they never ship with the library,
@@ -123,8 +124,11 @@ defmodule TelixirUmbrella.MixProject do
 
   defp aliases do
     [
-      "ci.static": static_checks() ++ ["dialyzer"],
-      precommit: static_checks() ++ ["test --warnings-as-errors --cover", "dialyzer"],
+      # CI runs the three parts of precommit as parallel jobs.
+      precommit: ["ci.static", "ci.test", "ci.dialyzer"],
+      "ci.static": static_checks(),
+      "ci.test": ["test --warnings-as-errors --cover"],
+      "ci.dialyzer": ["dialyzer"],
       # Telegram test DCs only; excluded from the default `mix test` (see test_helper.exs).
       "test.e2e": ["test --only telegram_e2e"],
       # The live suite: real Telegram, your own account (see apps/telixir_test/live/run.exs).

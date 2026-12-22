@@ -1,0 +1,47 @@
+name: Set up Elixir with caches
+description: Installs Erlang and Elixir, restores compiled dependencies and apps, and fetches what's locked
+inputs:
+  elixir-version:
+    description: Elixir version. Empty means the pair in .tool-versions
+    default: ""
+  otp-version:
+    description: OTP version, given together with elixir-version
+    default: ""
+outputs:
+  versions:
+    description: The exact versions installed, for cache keys
+    value: ${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}
+  build-key:
+    description: The build cache's key, for save-build
+    value: ${{ steps.build.outputs.cache-primary-key }}
+  build-hit:
+    description: Whether the build cache matched its key exactly
+    value: ${{ steps.build.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Erlang and Elixir
+      id: beam
+      uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      with:
+        version-file: ${{ inputs.elixir-version == '' && '.tool-versions' || '' }}
+        version-type: ${{ inputs.elixir-version == '' && 'strict' || 'loose' }}
+        elixir-version: ${{ inputs.elixir-version }}
+        otp-version: ${{ inputs.otp-version }}
+
+    # A partial match still saves the dependencies: Mix recompiles only what changed.
+    - name: Restore dependencies and compilation
+      id: build
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          deps
+          _build/test
+        key: build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('mix.exs', 'config/**', 'apps/*/mix.exs', 'apps/*/lib/**', 'apps/telixir_tl/schema/**') }}
+        restore-keys: |
+          build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}-
+          build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
+
+    - name: Fetch locked dependencies
+      shell: bash
+      run: mix deps.get --check-locked

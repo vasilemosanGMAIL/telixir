@@ -46,9 +46,10 @@ bench/         Benchee scripts; a summary of the results is in bench/RESULTS.md
 ## Quality gates (warnings are errors)
 
 `mix precommit` runs automatically from the git hook `.githooks/pre-commit` (enable once per clone with
-`git config core.hooksPath .githooks`; never bypass it with `--no-verify`). [CI](.github/workflows/ci.yml) runs `mix precommit` in
-`MIX_ENV=test`, installs the Hex packages in a new project (`tools/packages.sh check`), runs the
-offline tests on the oldest supported versions and on Windows, and scans the history for secrets. Tool versions are pinned in `.tool-versions` (asdf/mise).
+`git config core.hooksPath .githooks`; never bypass it with `--no-verify`). [CI](.github/workflows/ci.yml) runs its
+three parts (`mix ci.static`, `mix ci.test`, `mix ci.dialyzer`) as parallel jobs, installs the Hex packages in a new
+project (`tools/packages.sh check`), runs the offline tests on the oldest supported versions and on Windows, and scans
+the history for secrets. Tool versions are pinned in `.tool-versions` (asdf/mise).
 
 | Gate | Policy |
 |---|---|
