@@ -72,12 +72,14 @@ defmodule Telixir.TL.Binary do
   @spec encode_string(binary()) :: nonempty_binary() | [binary(), ...]
   def encode_string(value) when is_binary(value) and byte_size(value) < @long_string do
     size = byte_size(value)
-    <<size, value::binary, 0::size(padding(size + 1))-unit(8)>>
+    padding = padding(size + 1)
+    <<size, value::binary, 0::size(padding)-unit(8)>>
   end
 
   def encode_string(value) when is_binary(value) and byte_size(value) <= @max_string_size do
     size = byte_size(value)
-    [<<@long_string, size::little-24>>, value, <<0::size(padding(size))-unit(8)>>]
+    padding = padding(size)
+    [<<@long_string, size::little-24>>, value, <<0::size(padding)-unit(8)>>]
   end
 
   @doc """
@@ -295,12 +297,12 @@ defmodule Telixir.TL.Binary do
   defp decode_items!(binary, count, :bool), do: fixed!(binary, count * 4, &bools/1)
   defp decode_items!(binary, count, _string), do: each!(binary, count, &decode_string!/1, [])
 
-  defp fixed!(binary, size, reader) do
-    case binary do
-      <<body::binary-size(^size), rest::binary>> -> {reader.(body), rest}
-      _short -> malformed!()
-    end
+  defp fixed!(binary, size, reader) when byte_size(binary) >= size do
+    {body, rest} = :erlang.split_binary(binary, size)
+    {reader.(body), rest}
   end
+
+  defp fixed!(_short, _size, _reader), do: malformed!()
 
   defp ints(body), do: for(<<x::little-signed-32 <- body>>, do: x)
   defp longs(body), do: for(<<x::little-signed-64 <- body>>, do: x)

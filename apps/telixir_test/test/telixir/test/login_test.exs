@@ -158,7 +158,7 @@ defmodule Telixir.Test.LoginTest do
     end
 
     test "a session file git would commit is refused" do
-      inside = Path.join(File.cwd!(), "telixir_test_not_ignored.session")
+      inside = Path.join(File.cwd!(), "telixir_test_not_ignored.data")
       accounts = Account.all()
 
       Application.put_env(

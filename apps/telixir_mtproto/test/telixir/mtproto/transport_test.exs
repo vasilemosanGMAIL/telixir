@@ -212,15 +212,15 @@ defmodule Telixir.MTProto.TransportTest do
     end
 
     test "one deadline for the whole handshake: a proxy that drips its replies can't stretch it" do
-      # Each reply comes 150 ms after the last, inside a per-reply timeout of 300 ms: three of
-      # them take 450 ms, past the 300 ms the handshake has in all.
+      # Each reply comes 500 ms after the last, inside a per-reply timeout of 1 s: three of them
+      # take 1.5 s, past the 1 s the handshake has in all. The gaps are wide for slow CI machines.
       replies = [<<5, 0>>, <<5, 0, 0, 1>>, <<127, 0, 0, 1, 0, 80>>]
-      port = dripping_proxy(replies, 150)
+      port = dripping_proxy(replies, 500)
       proxy = {:socks5, @localhost, port, []}
       started = System.monotonic_time(:millisecond)
-      assert {:error, :timeout} = Socks5.connect(proxy, {@localhost, 443}, [:binary], 300)
+      assert {:error, :timeout} = Socks5.connect(proxy, {@localhost, 443}, [:binary], 1_000)
 
-      assert System.monotonic_time(:millisecond) - started < 420
+      assert System.monotonic_time(:millisecond) - started < 1_450
     end
 
     test "every reply shape: methods, CONNECT codes and bound address types" do
@@ -299,8 +299,8 @@ defmodule Telixir.MTProto.TransportTest do
     test "a proxy that accepts and never answers times out within the deadline" do
       proxy = {:socks5, @localhost, dripping_proxy([], 0), []}
       started = System.monotonic_time(:millisecond)
-      assert {:error, :timeout} = Socks5.connect(proxy, {@localhost, 443}, [:binary], 200)
-      assert System.monotonic_time(:millisecond) - started < 400
+      assert {:error, :timeout} = Socks5.connect(proxy, {@localhost, 443}, [:binary], 500)
+      assert System.monotonic_time(:millisecond) - started < 950
     end
 
     test "a proxy that answers in time connects, with the time left for each reply" do
@@ -491,7 +491,7 @@ defmodule Telixir.MTProto.TransportTest do
       wire = IO.iodata_to_binary(records)
 
       for cut <- [1, 4, 5, 6, 2_883, 2_884, 6_000] do
-        <<first::binary-size(^cut), second::binary>> = wire
+        {first, second} = :erlang.split_binary(wire, cut)
         {_sent, fresh} = Obfuscated.start(header, <<0xDD, 0xDD, 0xDD, 0xDD>>, 2, nil)
         transport = %Transport{codec: :padded, decrypt: fresh.encrypt, tls: <<>>}
         {:ok, one, waiting} = Transport.receive(transport, first)
@@ -584,7 +584,7 @@ defmodule Telixir.MTProto.TransportTest do
 
   defp in_two(stream, bytes) do
     half = div(byte_size(bytes), 2)
-    <<first::binary-size(^half), second::binary>> = bytes
+    {first, second} = :erlang.split_binary(bytes, half)
     :crypto.crypto_update(stream, first) <> :crypto.crypto_update(stream, second)
   end
 

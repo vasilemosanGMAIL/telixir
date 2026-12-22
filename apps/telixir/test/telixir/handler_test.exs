@@ -192,11 +192,11 @@ defmodule Telixir.HandlerTest do
       assert_receive {:member, -1_000_000_000_005, 7, :joined, %Telixir.User{first_name: "Ana"}},
                      1_000
 
-      assert_receive {:member, -3, 8, :promoted, nil}, 1_000
+      assert_receive {:member, -3, 8, :promoted, nil}
 
       echo = start_handler(Echo)
       deliver(echo, [joined])
-      assert_receive {:update, :updateChannelParticipant}, 1_000
+      assert_receive {:update, :updateChannelParticipant}
     end
   end
 
@@ -208,14 +208,14 @@ defmodule Telixir.HandlerTest do
       [id_a, id_b, id_c] = ids
       deliver(client, [a, b, c, deletion([999 | ids])])
 
-      assert_receive {:message, 1, ^id_a}, 1_000
-      assert_receive {:deleted, 1, deleted_in_1}, 1_000
+      assert_receive {:message, 1, ^id_a}
+      assert_receive {:deleted, 1, deleted_in_1}
       assert deleted_in_1 == Enum.sort([id_a, id_c])
-      assert_receive {:deleted, 2, [^id_b]}, 1_000
-      assert_receive {:deleted, nil, [999]}, 1_000
+      assert_receive {:deleted, 2, [^id_b]}
+      assert_receive {:deleted, nil, [999]}
 
       deliver(client, [deletion([id_a])])
-      assert_receive {:deleted, nil, [^id_a]}, 1_000
+      assert_receive {:deleted, nil, [^id_a]}
     end
 
     test "channels say their chat; :recent_messages bounds the memory" do
@@ -234,13 +234,13 @@ defmodule Telixir.HandlerTest do
 
       id_a = a.message.id
       id_b = b.message.id
-      assert_receive {:deleted, nil, [^id_a]}, 1_000
-      assert_receive {:deleted, 2, [^id_b]}, 1_000
-      assert_receive {:deleted, -1_000_000_000_005, [3]}, 1_000
+      assert_receive {:deleted, nil, [^id_a]}
+      assert_receive {:deleted, 2, [^id_b]}
+      assert_receive {:deleted, -1_000_000_000_005, [3]}
 
       off = start_handler(Deletions, recent_messages: 0)
       deliver(off, [a, deletion([id_a])])
-      assert_receive {:deleted, nil, [^id_a]}, 1_000
+      assert_receive {:deleted, nil, [^id_a]}
     end
   end
 
@@ -250,11 +250,11 @@ defmodule Telixir.HandlerTest do
 
       deliver(client, [new(1, "slow 300"), new(1, "a"), new(2, "b"), new(2, "c")])
 
-      assert_receive {:message, 2, "b", 0}, 1_000
-      assert_receive {:message, 2, "c", 1}, 1_000
+      assert_receive {:message, 2, "b", 0}
+      assert_receive {:message, 2, "c", 1}
       refute_received {:message, 1, _text, _count}
-      assert_receive {:message, 1, "slow 300", 0}, 1_000
-      assert_receive {:message, 1, "a", 1}, 1_000
+      assert_receive {:message, 1, "slow 300", 0}
+      assert_receive {:message, 1, "a", 1}
       assert_received {:init, 1}
       assert_received {:init, 2}
     end
@@ -265,33 +265,33 @@ defmodule Telixir.HandlerTest do
 
       deliver(client, [edit(1, "fixed"), typing, %{_: :updateDeleteMessages, messages: [1]}])
 
-      assert_receive {:edit, 1, "fixed"}, 1_000
-      assert_receive {:update, :updateUserTyping}, 1_000
-      assert_receive {:update, :updateDeleteMessages}, 1_000
+      assert_receive {:edit, 1, "fixed"}
+      assert_receive {:update, :updateUserTyping}
+      assert_receive {:update, :updateDeleteMessages}
       assert_received {:init, :global}
     end
 
     test "only the callbacks a handler has: the rest is skipped" do
       client = start_handler(OnlyMessages)
       deliver(client, [edit(1, "fixed"), %{_: :updateUserTyping, user_id: 7}, new(3, "hi")])
-      assert_receive {:only, 3, "hi", false}, 1_000
+      assert_receive {:only, 3, "hi", false}
       refute_receive {:only, _chat, _text, _out}, 100
     end
 
     test "your own messages: skipped by default, included, or alone" do
       skip = start_handler(OnlyMessages, outgoing: false)
       deliver(skip, [new(5, "mine", out: true), new(5, "theirs")])
-      assert_receive {:only, 5, "theirs", false}, 1_000
+      assert_receive {:only, 5, "theirs", false}
       refute_receive {:only, 5, "mine", _out}, 100
 
       all = start_handler(OnlyMessages, outgoing: true)
       deliver(all, [new(5, "mine", out: true), new(5, "theirs")])
-      assert_receive {:only, 5, "mine", true}, 1_000
-      assert_receive {:only, 5, "theirs", false}, 1_000
+      assert_receive {:only, 5, "mine", true}
+      assert_receive {:only, 5, "theirs", false}
 
       only = start_handler(OnlyMessages, outgoing: :only)
       deliver(only, [new(5, "theirs"), new(5, "mine", out: true)])
-      assert_receive {:only, 5, "mine", true}, 1_000
+      assert_receive {:only, 5, "mine", true}
       refute_receive {:only, 5, "theirs", _out}, 100
     end
   end
@@ -305,9 +305,9 @@ defmodule Telixir.HandlerTest do
         capture_log(fn ->
           deliver(client, [new(1, "x"), new(1, "crash"), new(1, "y"), new(1, "exit"), new(1, "z")])
 
-          assert_receive {:message, 1, "x", 0}, 1_000
-          assert_receive {:message, 1, "y", 0}, 1_000
-          assert_receive {:message, 1, "z", 0}, 1_000
+          assert_receive {:message, 1, "x", 0}
+          assert_receive {:message, 1, "y", 0}
+          assert_receive {:message, 1, "z", 0}
         end)
 
       assert log =~ "crashed on updateNewMessage in a chat: ** (RuntimeError)"
@@ -345,7 +345,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "secret-arg"), new(1, "known")])
-          assert_receive {:picky, 1, "known"}, 1_000
+          assert_receive {:picky, 1, "known"}
         end)
 
       assert log =~ "crashed on updateNewMessage in a chat: ** (FunctionClauseError)"
@@ -366,7 +366,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "throw"), new(1, "after")])
-          assert_receive {:message, 1, "after", 0}, 1_000
+          assert_receive {:message, 1, "after", 0}
         end)
 
       assert log =~ "crashed on updateNewMessage in a chat: ** (throw)"
@@ -382,7 +382,7 @@ defmodule Telixir.HandlerTest do
       init_log =
         capture_log(fn ->
           deliver(other, [new(13, "lost"), new(14, "kept")])
-          assert_receive {:throw_init, 14}, 1_000
+          assert_receive {:throw_init, 14}
           refute_receive {:throw_init, 13}, 100
         end)
 
@@ -400,7 +400,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "crash"), new(1, "y")])
-          assert_receive {:message, 1, "y", _count}, 1_000
+          assert_receive {:message, 1, "y", _count}
         end)
 
       assert log =~ "** (RuntimeError) secret text"
@@ -421,7 +421,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "a"), new(1, "odd"), new(1, "b")])
-          assert_receive {:message, 1, "b", 1}, 1_000
+          assert_receive {:message, 1, "b", 1}
         end)
 
       assert log =~ "for updateNewMessage in a chat returned something other than"
@@ -434,7 +434,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "a"), new(1, "sent"), new(1, "failed"), new(1, "b")])
-          assert_receive {:message, 1, "b", 1}, 1_000
+          assert_receive {:message, 1, "b", 1}
         end)
 
       assert log =~ "in a chat returned {:error, %Telixir.Error{type: :flood_wait}}"
@@ -449,9 +449,9 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "slow 200") | Enum.map(1..5, &new(1, "m#{&1}"))])
-          assert_receive {:message, 1, "slow 200", 0}, 1_000
-          assert_receive {:message, 1, "m1", 1}, 1_000
-          assert_receive {:message, 1, "m2", 2}, 1_000
+          assert_receive {:message, 1, "slow 200", 0}
+          assert_receive {:message, 1, "m1", 1}
+          assert_receive {:message, 1, "m2", 2}
           refute_receive {:message, 1, _text, _count}, 200
         end)
 
@@ -465,7 +465,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(7, "slow 200") | Enum.map(1..4, &new(7, "m#{&1}"))])
-          assert_receive {:message, 7, "m2", 2}, 1_000
+          assert_receive {:message, 7, "m2", 2}
         end)
 
       assert log =~ "2 updates wait in chat 7; dropping new ones"
@@ -486,9 +486,9 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(1, "slow 1000"), new(1, "after")])
-          assert_receive {:worker, 1, worker}, 1_000
+          assert_receive {:worker, 1, worker}
           Process.exit(worker, :kill)
-          assert_receive {:message, 1, "after", 0}, 1_000
+          assert_receive {:message, 1, "after", 0}
         end)
 
       assert log =~ "the worker of a chat stopped (:killed); the update it was running is lost"
@@ -498,10 +498,10 @@ defmodule Telixir.HandlerTest do
     test "an idle chat's worker stops, and its state with it" do
       client = start_handler(Echo, idle_timeout: 50)
       deliver(client, [new(1, "a")])
-      assert_receive {:message, 1, "a", 0}, 1_000
+      assert_receive {:message, 1, "a", 0}
       Process.sleep(200)
       deliver(client, [new(1, "b")])
-      assert_receive {:message, 1, "b", 0}, 1_000
+      assert_receive {:message, 1, "b", 0}
       assert_received {:init, 1}
       assert_received {:init, 1}
     end
@@ -509,12 +509,12 @@ defmodule Telixir.HandlerTest do
     test "an update before idle_timeout keeps the worker and its state" do
       client = start_handler(Echo, idle_timeout: 500)
       deliver(client, [new(1, "slow 0")])
-      assert_receive {:worker, 1, worker}, 1_000
-      assert_receive {:message, 1, "slow 0", 0}, 1_000
+      assert_receive {:worker, 1, worker}
+      assert_receive {:message, 1, "slow 0", 0}
       Process.sleep(50)
       deliver(client, [new(1, "slow 0")])
-      assert_receive {:worker, 1, ^worker}, 1_000
-      assert_receive {:message, 1, "slow 0", 1}, 1_000
+      assert_receive {:worker, 1, ^worker}
+      assert_receive {:message, 1, "slow 0", 1}
       assert_received {:init, 1}
       refute_received {:init, 1}
     end
@@ -522,8 +522,8 @@ defmodule Telixir.HandlerTest do
     test "with idle_timeout: :infinity the settled worker sets no idle timer" do
       client = start_handler(Echo, idle_timeout: :infinity)
       deliver(client, [new(2, "slow 0")])
-      assert_receive {:worker, 2, worker}, 1_000
-      assert_receive {:message, 2, "slow 0", 0}, 1_000
+      assert_receive {:worker, 2, worker}
+      assert_receive {:message, 2, "slow 0", 0}
 
       # The settle period ending at once, as its timeout would.
       send(worker, :timeout)
@@ -531,8 +531,8 @@ defmodule Telixir.HandlerTest do
       assert Process.alive?(worker)
 
       deliver(client, [new(2, "slow 0")])
-      assert_receive {:worker, 2, ^worker}, 1_000
-      assert_receive {:message, 2, "slow 0", 1}, 1_000
+      assert_receive {:worker, 2, ^worker}
+      assert_receive {:message, 2, "slow 0", 1}
     end
 
     test "a chat whose init_chat/2 fails is skipped; others run; start_link/1 works too" do
@@ -543,7 +543,7 @@ defmodule Telixir.HandlerTest do
       log =
         capture_log(fn ->
           deliver(client, [new(13, "lost"), new(14, "kept")])
-          assert_receive {:bad_init, 14}, 1_000
+          assert_receive {:bad_init, 14}
           refute_receive {:bad_init, 13}, 100
         end)
 
@@ -592,9 +592,9 @@ defmodule Telixir.HandlerTest do
       started = System.monotonic_time(:millisecond)
       deliver(client, [new(13, "slow"), new(14, "fast")])
 
-      assert_receive {:handled, 14, fast}, 1_000
+      assert_receive {:handled, 14, fast}
       assert fast - started < 300
-      assert_receive {:handled, 13, slow}, 2_000
+      assert_receive {:handled, 13, slow}
       assert slow - started >= 500
     end
   end
@@ -626,7 +626,7 @@ defmodule Telixir.HandlerTest do
       :ok = await_sync(name)
 
       {:ok, _sent} = Telixir.send_message(name, "@ana", "Viewing at 15:00?")
-      assert_receive {:only, 7, "Viewing at 15:00?", true}, 2_000
+      assert_receive {:only, 7, "Viewing at 15:00?", true}
     end
 
     test "pushed messages arrive typed, with their sender; Saved Messages are yours" do
@@ -651,7 +651,7 @@ defmodule Telixir.HandlerTest do
       push(fake, [update(new(7, "hello"), 1)], [ana])
       push(fake, [update(new(42, "note to self"), 2)], [])
 
-      assert_receive {:only, 7, "hello", false}, 2_000
+      assert_receive {:only, 7, "hello", false}
       refute_receive {:only, 42, _text, _out}, 300
     end
   end

@@ -17,7 +17,7 @@ Telixir.MTProto.FakeServer.rsa()
 
 # Telixir.Test.Case tags its tests :telegram_e2e; here they run against the fake, so nothing is
 # excluded.
-# assert_receive waits up to 2 s, not 100 ms: under the whole suite's load a message that comes
+# assert_receive waits up to 5 s, not 100 ms: under the whole suite's load a message that comes
 # "at once" can take longer. refute_receive keeps 100 ms.
-ExUnit.start(exclude: [], capture_log: true, assert_receive_timeout: 2_000)
+ExUnit.start(exclude: [], capture_log: true, assert_receive_timeout: 5_000)
 ExUnit.after_suite(fn _result -> File.rm_rf!(Telixir.Test.Suite.get(:dir)) end)

@@ -100,7 +100,10 @@ defmodule Telixir.Test.CaseFakeTest do
     assert answer.message =~ ~s(expected a button press answered with "Saved")
 
     send!(chat, "again")
-    answer_error = assert_raise ExUnit.AssertionError, fn -> refute_reply(chat) end
+
+    answer_error =
+      assert_raise ExUnit.AssertionError, fn -> refute_reply(chat, timeout: 5_000) end
+
     assert answer_error.message =~ ~s(expected nothing sent to "@ana", got ["Echo: again"])
 
     edit = assert_raise ExUnit.AssertionError, fn -> assert_edit(chat, "x", timeout: 20) end

@@ -133,7 +133,7 @@ defmodule Telixir.MTProto.FakeTlsTest do
       wire = IO.iodata_to_binary(records)
 
       for cut <- [0, 1, 3, 5, 2_883, byte_size(wire)] do
-        <<first::binary-size(^cut), second::binary>> = wire
+        {first, second} = :erlang.split_binary(wire, cut)
         assert {:ok, one, buffer} = FakeTls.unwrap(first, <<>>)
         assert {:ok, two, <<>>} = FakeTls.unwrap(second, buffer)
         assert IO.iodata_to_binary([one, two]) == payload
@@ -181,7 +181,7 @@ defmodule Telixir.MTProto.FakeTlsTest do
 
   defp flip_last(answer) do
     size = byte_size(answer) - 1
-    <<head::binary-size(^size), last>> = answer
+    {head, <<last>>} = :erlang.split_binary(answer, size)
     <<head::binary, Bitwise.bxor(last, 1)>>
   end
 
@@ -221,7 +221,7 @@ defmodule Telixir.MTProto.FakeTlsTest do
   end
 
   defp take(_seed, size, {counter, pool}) when byte_size(pool) >= size do
-    <<out::binary-size(^size), rest::binary>> = pool
+    {out, rest} = :erlang.split_binary(pool, size)
     {out, {counter, rest}}
   end
 

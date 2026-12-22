@@ -139,13 +139,17 @@ defmodule Telixir.HandlerCommandsTest do
 
   describe "max_chats" do
     test "past the limit, new chats are skipped with one warning; a stopped worker frees a place" do
-      client = start_handler(QuietLimited, max_chats: 2, idle_timeout: 200)
+      client = {:handler_commands_test, make_ref()}
+      opts = [client: client, arg: self(), max_chats: 2, idle_timeout: 500]
+      router = start_supervised!({QuietLimited, opts})
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
           deliver(client, [new(1, "one"), new(2, "two"), new(3, "three"), new(4, "four")])
           assert_receive {:message, "one"}
           assert_receive {:message, "two"}
+          # The router answers once it's done with all four, its warning included.
+          _state = :sys.get_state(router)
           refute_receive {:message, "three"}
           refute_received {:message, "four"}
         end)

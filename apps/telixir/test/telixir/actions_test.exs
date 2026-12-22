@@ -339,7 +339,7 @@ defmodule Telixir.ActionsTest do
       # The next update follows those pts: it comes at once, with no gap and no difference.
       _id = FakeTelegram.incoming(fake, @ana, "Thanks!")
 
-      assert_receive {:telixir_update, ^client, %{_: :updateNewMessage} = update, _}, 1_000
+      assert_receive {:telixir_update, ^client, %{_: :updateNewMessage} = update, _}
       assert update.message.message == "Thanks!"
       refute_received {:telixir_update, ^client, %{_: :pts_moved}, _}
       refute :"updates.getDifference" in FakeTelegram.calls(fake.state)
@@ -438,7 +438,7 @@ defmodule Telixir.ActionsTest do
 
       caller = spawn(fn -> Telixir.typing(client, "@ana", working, every: 1_000) end)
 
-      assert_receive :working, 1_000
+      assert_receive :working
       assert eventually(fn -> kinds(fake) == [:sendMessageTypingAction] end)
       Process.exit(caller, :kill)
 

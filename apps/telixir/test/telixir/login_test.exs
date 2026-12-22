@@ -165,7 +165,7 @@ defmodule Telixir.LoginTest do
 
       task = qr_task(client, timeout: 10_000)
 
-      assert_receive {:qr, %Auth.QrCode{url: "tg://login?token=" <> _token} = qr}, 2_000
+      assert_receive {:qr, %Auth.QrCode{url: "tg://login?token=" <> _token} = qr}
       refute inspect(qr) =~ "tg://"
       FakeTelegram.accept_login_token(fake, @phone)
 
@@ -182,7 +182,7 @@ defmodule Telixir.LoginTest do
         setup_client(accounts: %{@phone => %{id: 42, password: nil}}, token_expires: 1)
 
       task = qr_task(client, timeout: 10_000)
-      assert_receive {:qr, %Auth.QrCode{}}, 2_000
+      assert_receive {:qr, %Auth.QrCode{}}
       FakeTelegram.accept_login_token(fake, @phone, push: false)
       assert {:ok, %Telixir.User{id: 42}} = Task.await(task, 5_000)
     end
@@ -192,7 +192,7 @@ defmodule Telixir.LoginTest do
         setup_client(accounts: %{@phone => %{id: 42, password: "secret"}})
 
       task = qr_task(client, password: fn "the usual" -> "secret" end)
-      assert_receive {:qr, %Auth.QrCode{}}, 2_000
+      assert_receive {:qr, %Auth.QrCode{}}
       FakeTelegram.accept_login_token(fake, @phone)
       assert {:ok, %Telixir.User{id: 42}} = Task.await(task, 5_000)
     end
@@ -202,22 +202,22 @@ defmodule Telixir.LoginTest do
         setup_client(accounts: %{@phone => %{id: 42, password: "secret"}})
 
       assert {:ok, login} = Auth.start_qr_login(client, timeout: 10_000)
-      assert_receive {:telixir_login, ^login, {:qr, %Auth.QrCode{}}}, 2_000
+      assert_receive {:telixir_login, ^login, {:qr, %Auth.QrCode{}}}
       FakeTelegram.accept_login_token(fake, @phone)
       assert_receive {:telixir_login, ^login, {:password_required, %{hint: "the usual"}}}, 5_000
       assert {:ok, %Telixir.User{id: 42}} = Auth.check_password(client, "secret")
       assert {:ok, again} = Auth.start_qr_login(client)
-      assert_receive {:telixir_login, ^again, {:ok, %Telixir.User{id: 42}}}, 2_000
+      assert_receive {:telixir_login, ^again, {:ok, %Telixir.User{id: 42}}}
     end
 
     test "cancel_qr_login/1 stops a login; options are checked" do
       %{client: client} = setup_client(token_expires: 30)
       parent = self()
       {:ok, login} = Auth.start_qr_login(client, notify: parent)
-      assert_receive {:telixir_login, ^login, {:qr, _code}}, 2_000
+      assert_receive {:telixir_login, ^login, {:qr, _code}}
       ref = Process.monitor(login)
       assert Auth.cancel_qr_login(login) == :ok
-      assert_receive {:DOWN, ^ref, :process, ^login, :shutdown}, 1_000
+      assert_receive {:DOWN, ^ref, :process, ^login, :shutdown}
       refute_received {:telixir_login, ^login, _event}
 
       assert_raise ArgumentError, ~r/unknown options \[:qr\]/, fn ->
@@ -228,8 +228,8 @@ defmodule Telixir.LoginTest do
     test "a new code each time one expires, then :qr_expired" do
       %{client: client} = setup_client(token_expires: 1)
       task = qr_task(client, timeout: 1_500)
-      assert_receive {:qr, %Auth.QrCode{url: first}}, 2_000
-      assert_receive {:qr, %Auth.QrCode{url: second}}, 2_000
+      assert_receive {:qr, %Auth.QrCode{url: first}}
+      assert_receive {:qr, %Auth.QrCode{url: second}}
       assert first != second
       assert {:error, %Telixir.Error{type: :qr_expired}} = Task.await(task, 5_000)
     end
@@ -240,7 +240,7 @@ defmodule Telixir.LoginTest do
       client = start_client(client_opts(first, []))
 
       task = qr_task(client, timeout: 10_000)
-      assert_receive {:qr, %Auth.QrCode{}}, 2_000
+      assert_receive {:qr, %Auth.QrCode{}}
       FakeTelegram.accept_login_token(home, @phone, push: false)
       FakeTelegram.accept_login_token(first, @phone)
       assert {:ok, %Telixir.User{id: 42}} = Task.await(task, 5_000)
@@ -262,7 +262,7 @@ defmodule Telixir.LoginTest do
           end
         end)
 
-      assert_receive {:qr, %Auth.QrCode{}}, 2_000
+      assert_receive {:qr, %Auth.QrCode{}}
       FakeTelegram.accept_login_token(fake, @phone)
       assert %Telixir.Error{type: :password_required} = error = Task.await(task, 5_000)
       refute inspect(error) =~ "the usual"
@@ -282,7 +282,7 @@ defmodule Telixir.LoginTest do
       relay = spawn_link(fn -> relay(test) end)
       {:ok, login} = Auth.start_qr_login(client, notify: relay, timeout: 10_000)
 
-      assert_receive {:relayed, {:telixir_login, ^login, {:qr, %Auth.QrCode{}}}}, 2_000
+      assert_receive {:relayed, {:telixir_login, ^login, {:qr, %Auth.QrCode{}}}}
       FakeTelegram.accept_login_token(fake, @phone)
       assert_receive {:relayed, {:telixir_login, ^login, {:ok, %Telixir.User{id: 42}}}}, 5_000
       refute_received {:telixir_login, ^login, _event}

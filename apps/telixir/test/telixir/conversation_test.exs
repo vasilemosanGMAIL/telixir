@@ -207,7 +207,7 @@ defmodule Telixir.ConversationTest do
           Conversation.get_response!(conv).text
         end)
 
-      assert_receive {:telixir_update, ^client, %{_: :updateNewMessage}, _entities}, 1_000
+      assert_receive {:telixir_update, ^client, %{_: :updateNewMessage}, _entities}
       refute_receive {:handler, "for the conversation"}, 200
 
       {:ok, _text} =
@@ -221,9 +221,9 @@ defmodule Telixir.ConversationTest do
           handlers: :also
         )
 
-      assert_receive {:handler, "for both"}, 1_000
+      assert_receive {:handler, "for both"}
       FakeTelegram.incoming(fake, 7, "after")
-      assert_receive {:handler, "after"}, 1_000
+      assert_receive {:handler, "after"}
     end
   end
 
@@ -239,7 +239,7 @@ defmodule Telixir.ConversationTest do
           end)
         end)
 
-      assert_receive {:conversation, conv}, 2_000
+      assert_receive {:conversation, conv}
 
       assert {:error, %Telixir.Error{type: :conversation_open}} =
                Telixir.conversation(client, "@ana", fn _conv -> :never end)
@@ -289,7 +289,7 @@ defmodule Telixir.ConversationTest do
           end)
         end)
 
-      assert_receive :opened, 2_000
+      assert_receive :opened
       assert Conversations.open?(client)
       Process.exit(owner, :kill)
       assert eventually(fn -> not Conversations.open?(client) end)
@@ -335,7 +335,7 @@ defmodule Telixir.ConversationTest do
              ] =
                results
 
-      assert_receive {:handler, "two"}, 1_000
+      assert_receive {:handler, "two"}
       refute_received {:handler, "one"}
     end
 
@@ -388,14 +388,14 @@ defmodule Telixir.ConversationTest do
 
           Process.sleep(50)
           second = Conversation.get_response(conv, timeout: 100)
-          assert_receive {:first, {:error, %Telixir.Error{type: :timeout}}}, 1_000
+          assert_receive {:first, {:error, %Telixir.Error{type: :timeout}}}
           FakeTelegram.incoming(fake, 7, "left unread")
           Process.sleep(200)
           second
         end)
 
       assert {:error, %Telixir.Error{type: :wait_pending}} = second
-      assert_receive {:handler, "left unread"}, 1_000
+      assert_receive {:handler, "left unread"}
     end
 
     test "bad peers and options", %{client: client} do

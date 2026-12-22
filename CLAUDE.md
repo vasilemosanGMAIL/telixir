@@ -4,7 +4,8 @@ A pure Elixir/Erlang implementation of Telegram's MTProto 2.0 protocol, with a f
 Inspired by mtcute (TypeScript), Telethon and Pyrogram (Python). Code is written from the spec, never translated
 line by line from those projects (Pyrogram is LGPL/GPL).
 
-Target: Elixir 1.20 / OTP 29 (OpenSSL 3.5).
+Developed on Elixir 1.20 / OTP 29 (OpenSSL 3.5). Supported from Elixir 1.18 / OTP 27: code in `apps/` must
+compile without warnings and pass its tests there too (CI job `compatibility`).
 
 ## Two layers, two rule sets
 
@@ -45,8 +46,10 @@ bench/         Benchee scripts; a summary of the results is in bench/RESULTS.md
 ## Quality gates (warnings are errors)
 
 `mix precommit` runs automatically from the git hook `.githooks/pre-commit` (enable once per clone with
-`git config core.hooksPath .githooks`; never bypass it with `--no-verify`). [CI](.github/workflows/ci.yml) runs `mix precommit` in
-`MIX_ENV=test`, followed by a standalone Hex installation and offline bot conversation. Tool versions are pinned in `.tool-versions` (asdf/mise).
+`git config core.hooksPath .githooks`; never bypass it with `--no-verify`). [CI](.github/workflows/ci.yml) runs its
+three parts (`mix ci.static`, `mix ci.test`, `mix ci.dialyzer`) as parallel jobs, installs the Hex packages in a new
+project (`tools/packages.sh check`), runs the offline tests on the oldest supported versions and on Windows, and scans
+the history for secrets. Tool versions are pinned in `.tool-versions` (asdf/mise).
 
 | Gate | Policy |
 |---|---|

@@ -194,9 +194,8 @@ defmodule Telixir.MTProto.FakeServer do
   end
 
   defp reverse(bytes) do
-    bits = bit_size(bytes)
-    <<value::size(^bits)-little>> = bytes
-    <<value::size(bits)-big>>
+    value = :binary.decode_unsigned(bytes, :little)
+    <<value::size(bit_size(bytes))-big>>
   end
 
   defp encode(object) do

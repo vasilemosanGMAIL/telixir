@@ -22,6 +22,13 @@ erl_crash.dump
 # Also ignore archive artifacts (built via "mix archive.build").
 *.ez
 
+# Secrets: environment files, and Telegram sessions with everything saved next to them.
+.env
+.env.*
+!.env.example
+*.session
+*.session.*
+*.secret.exs
 
 # Dialyzer PLTs (built locally / cached in CI).
 /priv/plts/

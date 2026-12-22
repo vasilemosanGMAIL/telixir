@@ -7,7 +7,10 @@ never to a public issue.
 ## Set up
 
 You need the versions in `.tool-versions` (Elixir 1.20 on OTP 29; `asdf install` or `mise install`
-gets them).
+gets them). The library itself supports Elixir 1.18 on OTP 27 and later, and CI runs the tests there
+too, so don't use newer features in `apps/`. One that's easy to miss: `size(^var)` in a binary pattern
+needs Elixir 1.20, and `size(var)` warns there; use `:erlang.split_binary/2`. So does a call to your own
+function inside `size(...)`.
 
 ```sh
 mix deps.get
@@ -65,17 +68,26 @@ own check, `mix run apps/telixir/scripts/live_login.exs`.
 ## Releasing
 
 For maintainers. The version is in the root `mix.exs` and in each app's `mix.exs`, and all five must
-match. The packages depend on each other, so they are published in this order, each from its own
-folder: `telixir_tl`, `telixir_mtproto`, `telixir`, `telixir_test`.
+match. First check the packages, as CI does:
 
 ```sh
-cd apps/telixir_tl
-TELIXIR_PUBLISH=1 mix hex.build            # look at the files, the version and the dependencies
+tools/packages.sh check
+```
+
+It builds the four tarballs with the `mix.exs` files that are published, installs them in a new project
+from a local copy of hex.pm, and has a bot conversation there. It publishes nothing.
+`tools/packages.sh build DIR` only builds them, to look at their files and dependencies.
+
+The packages depend on each other, so publish them in this order, each from its own folder:
+`apps/telixir_tl`, `apps/telixir_mtproto`, `apps/telixir`, `apps/telixir_test`.
+
+```sh
 TELIXIR_PUBLISH=1 mix hex.publish package
 mix hex.publish docs
 ```
 
-`TELIXIR_PUBLISH=1` turns the umbrella dependencies into versioned ones, which Hex requires.
+`TELIXIR_PUBLISH=1` turns the umbrella dependencies into versioned ones, which Hex requires. The
+script sets it too.
 
 ## License
 
