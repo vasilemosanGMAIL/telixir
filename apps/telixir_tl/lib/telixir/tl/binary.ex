@@ -72,12 +72,14 @@ defmodule Telixir.TL.Binary do
   @spec encode_string(binary()) :: nonempty_binary() | [binary(), ...]
   def encode_string(value) when is_binary(value) and byte_size(value) < @long_string do
     size = byte_size(value)
-    <<size, value::binary, 0::size(padding(size + 1))-unit(8)>>
+    padding = padding(size + 1)
+    <<size, value::binary, 0::size(padding)-unit(8)>>
   end
 
   def encode_string(value) when is_binary(value) and byte_size(value) <= @max_string_size do
     size = byte_size(value)
-    [<<@long_string, size::little-24>>, value, <<0::size(padding(size))-unit(8)>>]
+    padding = padding(size)
+    [<<@long_string, size::little-24>>, value, <<0::size(padding)-unit(8)>>]
   end
 
   @doc """

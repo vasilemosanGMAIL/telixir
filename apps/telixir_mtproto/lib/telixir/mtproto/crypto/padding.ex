@@ -36,13 +36,17 @@ defmodule Telixir.MTProto.Crypto.Padding do
   def bytes(count) when count > @batch, do: :crypto.strong_rand_bytes(count)
 
   def bytes(count) when is_integer(count) and count >= 0 do
-    {out, rest} =
-      case Process.get(@key, <<>>) do
-        pool when byte_size(pool) >= count -> :erlang.split_binary(pool, count)
-        _short -> :erlang.split_binary(:crypto.strong_rand_bytes(@batch), count)
-      end
-
+    pool = pool(count)
+    {out, rest} = :erlang.split_binary(pool, count)
     Process.put(@key, rest)
     out
+  end
+
+  # What is left in the buffer, or a new batch when that's too short.
+  defp pool(count) do
+    case Process.get(@key, <<>>) do
+      left when byte_size(left) >= count -> left
+      _short -> :crypto.strong_rand_bytes(@batch)
+    end
   end
 end

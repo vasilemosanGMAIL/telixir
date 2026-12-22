@@ -9,7 +9,8 @@ never to a public issue.
 You need the versions in `.tool-versions` (Elixir 1.20 on OTP 29; `asdf install` or `mise install`
 gets them). The library itself supports Elixir 1.18 on OTP 27 and later, and CI runs the tests there
 too, so don't use newer features in `apps/`. One that's easy to miss: `size(^var)` in a binary pattern
-needs Elixir 1.20, and `size(var)` warns there. Use `:erlang.split_binary/2` or `binary_part/3`.
+needs Elixir 1.20, and `size(var)` warns there; use `:erlang.split_binary/2`. So does a call to your own
+function inside `size(...)`.
 
 ```sh
 mix deps.get
