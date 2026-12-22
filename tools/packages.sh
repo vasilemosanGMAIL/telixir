@@ -35,8 +35,11 @@ check_versions() {
 # Everything mix.lock takes from the real hex.pm: what the packages need, and the tools that
 # `mix hex.publish` loads.
 fetch_external() {
+  local app version
   sed -n 's/^  "\([^"]*\)": {:hex, :[^,]*, "\([^"]*\)".*/\1 \2/p' "$root/mix.lock" |
-    xargs -P 6 -L 1 sh -c 'mix hex.package fetch "$1" "$2" --output "$0" >/dev/null' "$1"
+    while read -r app version; do
+      mix hex.package fetch "$app" "$version" --output "$1" </dev/null >/dev/null
+    done
 }
 
 # A copy of the repository in $1, with the dependencies of $2 from Hex. `mix hex.publish` needs
