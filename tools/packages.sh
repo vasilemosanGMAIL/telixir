@@ -68,9 +68,8 @@ check() {
   mix hex.repo set hexpm --url "http://127.0.0.1:$port" --public-key "$work/public/public_key"
 
   mkdir "$work/consumer"
-  cp "$root/tools/hex_consumer/mix.exs" "$work/consumer/"
-  [ -z "${ASDF_DIR:-}${ASDF_DATA_DIR:-}" ] && ! command -v asdf >/dev/null ||
-    cp "$root/.tool-versions" "$work/consumer/"
+  # .tool-versions is for asdf and mise; without them it has no effect.
+  cp "$root/tools/hex_consumer/mix.exs" "$root/.tool-versions" "$work/consumer/"
   cd "$work/consumer"
   export TELIXIR_VERSION
   TELIXIR_VERSION="$(version telixir)"
