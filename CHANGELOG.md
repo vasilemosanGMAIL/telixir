@@ -36,6 +36,7 @@ published on Hex; their notes are kept as a record of what the library does and 
 
 - The README is an introduction, and its details moved to guides: messages, bots, Phoenix and
   testing.
+- Elixir 1.18 on OTP 27 is enough; 0.2.0 needed Elixir 1.20.
 - `bench/RESULTS.md` sums up the benchmarks. The raw output is no longer in the repository.
 
 ## 0.2.0 — 2026-12-22

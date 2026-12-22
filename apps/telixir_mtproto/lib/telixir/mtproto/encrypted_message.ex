@@ -105,10 +105,7 @@ defmodule Telixir.MTProto.EncryptedMessage do
   """
   @spec keys(AuthKey.t(), <<_::128>>, sender()) :: {<<_::256>>, <<_::256>>}
   def keys(%AuthKey{key: key}, <<_msg_key::128>> = msg_key, sender) do
-    x = offset(sender)
-    b_offset = 40 + x
-    <<_skip::binary-size(^x), a_part::binary-36, _rest::binary>> = key
-    <<_skip::binary-size(^b_offset), b_part::binary-36, _tail::binary>> = key
+    {a_part, b_part} = key_parts(key, sender)
     <<a1::binary-8, a2::binary-16, a3::binary-8>> = :crypto.hash(:sha256, [msg_key, a_part])
     <<b1::binary-8, b2::binary-16, b3::binary-8>> = :crypto.hash(:sha256, [b_part, msg_key])
     {a1 <> b2 <> a3, b1 <> a2 <> b3}
@@ -122,11 +119,11 @@ defmodule Telixir.MTProto.EncryptedMessage do
     msg_key
   end
 
-  defp msg_key_part(%AuthKey{key: key}, sender) do
-    part_offset = 88 + offset(sender)
-    <<_skip::binary-size(^part_offset), part::binary-32, _rest::binary>> = key
-    part
-  end
+  defp msg_key_part(%AuthKey{key: <<_skip::binary-88, part::binary-32, _rest::binary>>}, :client),
+    do: part
+
+  defp msg_key_part(%AuthKey{key: <<_skip::binary-96, part::binary-32, _rest::binary>>}, :server),
+    do: part
 
   # :crypto.hash/2 joins iodata into one binary first, a copy of the plaintext. From 32 KiB on,
   # hashing the two parts in turn is as fast or faster, without the copy (measured in
@@ -171,6 +168,13 @@ defmodule Telixir.MTProto.EncryptedMessage do
   # a multiple of 16.
   defp padding_size(body_size), do: @min_padding + rem(16 - rem(body_size + @min_padding, 16), 16)
 
-  defp offset(:client), do: 0
-  defp offset(:server), do: 8
+  # The 36 bytes of the auth key from x and from 40 + x: x is 0 for the client, 8 for the server.
+  defp key_parts(<<a::binary-36, _gap::binary-4, b::binary-36, _rest::binary>>, :client),
+    do: {a, b}
+
+  defp key_parts(
+         <<_skip::binary-8, a::binary-36, _gap::binary-4, b::binary-36, _rest::binary>>,
+         :server
+       ),
+       do: {a, b}
 end

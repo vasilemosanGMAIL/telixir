@@ -491,7 +491,7 @@ defmodule Telixir.MTProto.TransportTest do
       wire = IO.iodata_to_binary(records)
 
       for cut <- [1, 4, 5, 6, 2_883, 2_884, 6_000] do
-        <<first::binary-size(^cut), second::binary>> = wire
+        {first, second} = :erlang.split_binary(wire, cut)
         {_sent, fresh} = Obfuscated.start(header, <<0xDD, 0xDD, 0xDD, 0xDD>>, 2, nil)
         transport = %Transport{codec: :padded, decrypt: fresh.encrypt, tls: <<>>}
         {:ok, one, waiting} = Transport.receive(transport, first)
@@ -584,7 +584,7 @@ defmodule Telixir.MTProto.TransportTest do
 
   defp in_two(stream, bytes) do
     half = div(byte_size(bytes), 2)
-    <<first::binary-size(^half), second::binary>> = bytes
+    {first, second} = :erlang.split_binary(bytes, half)
     :crypto.crypto_update(stream, first) <> :crypto.crypto_update(stream, second)
   end
 

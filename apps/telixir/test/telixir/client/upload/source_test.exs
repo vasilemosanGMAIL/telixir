@@ -105,7 +105,7 @@ defmodule Telixir.Client.Upload.SourceTest do
   defp split(data, sizes) do
     {chunks, <<>>} =
       Enum.map_reduce(sizes, data, fn size, rest ->
-        <<chunk::binary-size(^size), more::binary>> = rest
+        {chunk, more} = :erlang.split_binary(rest, size)
         {chunk, more}
       end)
 

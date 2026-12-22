@@ -157,9 +157,8 @@ defmodule Telixir.MTProto.Crypto.RSA do
 
   # Reading the bytes as a little-endian number and writing it big-endian reverses them.
   defp reverse_bytes(bytes) do
-    bits = bit_size(bytes)
-    <<value::size(^bits)-little>> = bytes
-    <<value::size(bits)-big>>
+    value = :binary.decode_unsigned(bytes, :little)
+    <<value::size(bit_size(bytes))-big>>
   end
 
   defp tl_bytes(number) do

@@ -231,7 +231,7 @@ defmodule Telixir.MTProto.HandshakeTest do
 
   defp flip_last_byte(bytes) do
     size = byte_size(bytes) - 1
-    <<head::binary-size(^size), last>> = bytes
+    {head, <<last>>} = :erlang.split_binary(bytes, size)
     <<head::binary, Bitwise.bxor(last, 1)>>
   end
 

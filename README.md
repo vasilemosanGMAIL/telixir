@@ -38,7 +38,7 @@ Not there yet: secret chats, voice and video calls, and temporary keys (`auth.bi
 
 ## Requirements
 
-Elixir 1.20 or later, on OTP 29. The only runtime dependency outside Elixir and OTP is
+Elixir 1.18 or later, on OTP 27 or later. The only runtime dependency outside Elixir and OTP is
 `:telemetry`, so nothing is compiled from C.
 
 ## Installation

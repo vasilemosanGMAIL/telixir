@@ -21,7 +21,7 @@ defmodule Telixir.MTProto.FramingTest do
           |> IO.iodata_to_binary()
 
         cut = min(cut, byte_size(stream))
-        <<first::binary-size(^cut), second::binary>> = stream
+        {first, second} = :erlang.split_binary(stream, cut)
 
         assert {:ok, head, rest} = Intermediate.split(first)
         assert {:ok, tail, ""} = Intermediate.split(rest <> second)
@@ -133,7 +133,7 @@ defmodule Telixir.MTProto.FramingTest do
   defp chunks(binary, size) when byte_size(binary) <= size, do: [binary]
 
   defp chunks(binary, size) do
-    <<head::binary-size(^size), rest::binary>> = binary
+    {head, rest} = :erlang.split_binary(binary, size)
     [head | chunks(rest, size)]
   end
 end

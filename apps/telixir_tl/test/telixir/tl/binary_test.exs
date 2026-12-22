@@ -92,7 +92,7 @@ defmodule Telixir.TL.BinaryTest do
               tail <- binary(max_length: 2_000)
             ) do
         skip = byte_size(head)
-        <<_head::binary-size(^skip), bytes::binary>> = head <> encoded(value) <> tail
+        {_head, bytes} = :erlang.split_binary(head <> encoded(value) <> tail, skip)
         {decoded, _rest} = Binary.decode_string!(bytes)
         kept = :binary.referenced_byte_size(decoded)
 
@@ -313,7 +313,7 @@ defmodule Telixir.TL.BinaryTest do
       size = byte_size(packed)
       bad_crc = [binary_part(packed, 0, size - 8), <<0::32>>, binary_part(packed, size - 4, 4)]
       half = div(size, 2)
-      <<head::binary-size(^half), byte, tail::binary>> = packed
+      {head, <<byte, tail::binary>>} = :erlang.split_binary(packed, half)
       flipped = [head, Bitwise.bxor(byte, 0xFF), tail]
 
       assert Binary.gunzip!(packed) == big
