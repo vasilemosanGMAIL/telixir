@@ -13,3 +13,16 @@ differs. It then serves them from a registry on localhost that stands in for hex
 temporary project (`hex_consumer/mix.exs`) with its own Hex settings, and runs
 `hex_consumer_smoke.exs` there. It needs Bash, curl, OpenSSL and Python 3, changes no Hex settings of
 yours, and publishes nothing.
+
+`release_check.exs` checks the rest of what a release publishes. It builds the docs of the four packages
+from their own `mix.exs` files, and fails if a link inside them, between them or to this repository
+leads nowhere, or if the version, the changelog and the install examples disagree:
+
+```sh
+elixir tools/release_check.exs          # any time; CI runs it on every change
+elixir tools/release_check.exs v0.3.0   # before pushing that tag, or on it
+```
+
+Source links point to the tag of the version. Before the tag exists, they're checked against the files
+here. With a tag, the changelog entry must have a date, and the README must no longer say that the
+package isn't on Hex. Links to other sites aren't followed.

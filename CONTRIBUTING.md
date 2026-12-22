@@ -78,6 +78,15 @@ It builds the four tarballs with the `mix.exs` files that are published, install
 from a local copy of hex.pm, and has a bot conversation there. It publishes nothing.
 `tools/packages.sh build DIR` only builds them, to look at their files and dependencies.
 
+Put the date in the changelog, remove "Not on Hex yet" from the README, commit, and check the docs and
+the version for the tag you're about to make:
+
+```sh
+elixir tools/release_check.exs v0.3.0
+```
+
+Push the tag before you publish the docs: their source links point to it.
+
 The packages depend on each other, so publish them in this order, each from its own folder:
 `apps/telixir_tl`, `apps/telixir_mtproto`, `apps/telixir`, `apps/telixir_test`.
 

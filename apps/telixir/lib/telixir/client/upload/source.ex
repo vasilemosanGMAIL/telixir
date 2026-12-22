@@ -1,7 +1,7 @@
 defmodule Telixir.Client.Upload.Source do
   @moduledoc """
   The bytes of a file to upload (`Telixir.Client.Upload`), as a stream of Telegram-sized parts:
-  each part but the last is exactly `part_size/0` bytes, as Telegram wants.
+  each part but the last is exactly `part_size` bytes, as Telegram wants.
 
   A file is a path (streamed from disk, never read whole), `{:binary, data, file_name}` for
   bytes already in memory, or `{:stream, enumerable, file_name, size}` for bytes that come in

@@ -1,8 +1,8 @@
 defmodule Telixir.MTProto.Session.Recovery do
   @moduledoc """
   Recovers messages that one side sent and the other didn't get, without running a request
-  twice: requests the server asks for again keep their message ids (`repeat/2`), and answers
-  the server announced are asked for (`ask/1`).
+  twice: requests the server asks for again keep their message ids (`repeat`), and answers
+  the server announced are asked for (`ask`).
   Every function returns a `:gen_statem` callback result.
   """
 

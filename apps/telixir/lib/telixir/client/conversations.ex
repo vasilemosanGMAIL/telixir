@@ -3,7 +3,7 @@ defmodule Telixir.Client.Conversations do
   The open conversations (`Telixir.conversation/4`): a `Registry` with unique keys
   `{client, chat_id}`, each held by a `Telixir.Client.Conversation.Server` under a
   `DynamicSupervisor`, and a second `Registry` with duplicate keys, the client alone, so
-  `open?/1` finds a client's conversations without looking at other clients'. All three start
+  `open?` finds a client's conversations without looking at other clients'. All three start
   with the `:telixir` application.
 
   The updates engine calls `offer/2` before delivering, but only when a conversation is open

@@ -1,8 +1,8 @@
 defmodule Telixir.Client.Conversation.Runner do
   @moduledoc """
-  The functions behind `Telixir.conversation/4`, `Telixir.Conversation.open/3` and `close/1`: they
+  The functions behind `Telixir.conversation/4`, `Telixir.Conversation.open/3` and `close`: they
   check the options, resolve the peer and start the conversation's
-  `Telixir.Client.Conversation.Server`; `run/4` runs the caller's function with it and stops it
+  `Telixir.Client.Conversation.Server`; `run` runs the caller's function with it and stops it
   afterwards, whatever the function does.
   """
 

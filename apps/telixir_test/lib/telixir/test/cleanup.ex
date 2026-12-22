@@ -3,7 +3,7 @@ defmodule Telixir.Test.Cleanup do
   Deletes what a test left in its chat: the messages it sent and read, the reset's too
   (`Telixir.Test.Chat.message_ids/1`), for everyone where Telegram allows it
   (`Telixir.delete_messages/4`). `Telixir.Test.Case` runs it after each test with `cleanup: true`;
-  suites with their own setup call `run/1` before `Telixir.Test.Chat.close/1`.
+  suites with their own setup call `run` before `Telixir.Test.Chat.close/1`.
   """
 
   alias Telixir.Test.Chat

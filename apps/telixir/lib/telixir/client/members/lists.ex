@@ -1,8 +1,8 @@
 defmodule Telixir.Client.Members.Lists do
   @moduledoc """
   Members as Telegram lists them: a page of a supergroup's or channel's
-  (`from_page/3`), or a basic group's, which comes whole from `messages.getFullChat`
-  (`basic_group/3`), so `Telixir.stream_members/3` filters and searches it here (`wanted?/2`),
+  (`from_page`), or a basic group's, which comes whole from `messages.getFullChat`
+  (`basic_group`), so `Telixir.stream_members/3` filters and searches it here (`wanted?`),
   where Telegram does it for supergroups.
   """
 
