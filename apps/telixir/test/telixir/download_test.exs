@@ -120,10 +120,12 @@ defmodule Telixir.DownloadTest do
 
       doc = document(77, 1_000, dc: 4)
       assert {:ok, ^data} = Telixir.download_media(client, doc)
-      assert %{auth_keys: keys} = Agent.get(agent, & &1.data)
-      assert Map.keys(keys) == [2, 4]
+      # The download answers its caller directly: the client may still be saving the key. Its
+      # answer here comes after that.
       {:ok, pid, _entry} = Lookup.lookup(client)
       %{4 => %{session: dc_session}} = :sys.get_state(pid).dc_sessions
+      assert %{auth_keys: keys} = Agent.get(agent, & &1.data)
+      assert Map.keys(keys) == [2, 4]
       ref = Process.monitor(dc_session)
 
       :ok = Telixir.log_out(client)
