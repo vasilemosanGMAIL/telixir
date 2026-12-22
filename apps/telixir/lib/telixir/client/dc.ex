@@ -59,19 +59,8 @@ defmodule Telixir.Client.DC do
   end
 
   @doc """
-  The first address of `dc_id` in a TL `config` (see `addresses/3`).
-  """
-  @spec find(map() | nil, pos_integer(), boolean()) :: {:ok, address()} | :error
-  def find(config, dc_id, obfuscated? \\ false) do
-    case addresses(config, dc_id, obfuscated?) do
-      [{ip, port} | _others] -> {:ok, {dc_id, ip, port}}
-      [] -> :error
-    end
-  end
-
-  @doc """
-  Every address of `dc_id` in a TL `config`, IPv4 ones first: what a session tries in turn
-  when connecting fails. Media-only and CDN entries are left out, and so are those that only
+  Every address of `dc_id` in a TL `config`, IPv4 ones first unless it says `force_try_ipv6`:
+  what a session tries in turn when connecting fails. Media-only and CDN entries are left out, and so are those that only
   take obfuscated connections (`tcpo_only`) unless `obfuscated?`.
 
   ## Examples
@@ -88,23 +77,22 @@ defmodule Telixir.Client.DC do
       [{{10, 0, 0, 1}, 443}, {{8193, 3512, 0, 0, 0, 0, 0, 10}, 443}]
       iex> Telixir.Client.DC.addresses(config, 1, true)
       [{{10, 0, 0, 1}, 443}, {{10, 0, 0, 2}, 443}, {{8193, 3512, 0, 0, 0, 0, 0, 10}, 443}]
+      iex> Telixir.Client.DC.addresses(Map.put(config, :flags, [:force_try_ipv6]), 1, false)
+      [{{8193, 3512, 0, 0, 0, 0, 0, 10}, 443}, {{10, 0, 0, 1}, 443}]
 
   """
   @spec addresses(map() | nil, pos_integer(), boolean()) ::
           [{:inet.ip_address(), :inet.port_number()}]
-  def addresses(%{dc_options: options}, dc_id, obfuscated?) do
-    {ipv6, ipv4} =
-      options
-      |> Enum.filter(&usable?(&1, dc_id, obfuscated?))
-      |> Enum.split_with(& &1.ipv6)
-
-    Enum.flat_map(ipv4 ++ ipv6, &parse/1)
+  def addresses(%{dc_options: options} = config, dc_id, obfuscated?) do
+    options
+    |> Enum.filter(&usable?(&1, dc_id, obfuscated?))
+    |> in_order(config)
   end
 
   def addresses(_config, _dc_id, _obfuscated?), do: []
 
   @doc """
-  Every address of CDN DC `dc_id` in a TL `config`, IPv4 ones first, like `addresses/3`: only
+  Every address of CDN DC `dc_id` in a TL `config`, in the order of `addresses/3`: only
   the entries marked `cdn`, where `upload.fileCdnRedirect` sends a download.
 
   ## Examples
@@ -117,16 +105,26 @@ defmodule Telixir.Client.DC do
   """
   @spec cdn_addresses(map() | nil, pos_integer(), boolean()) ::
           [{:inet.ip_address(), :inet.port_number()}]
-  def cdn_addresses(%{dc_options: options}, dc_id, obfuscated?) do
-    {ipv6, ipv4} =
-      options
-      |> Enum.filter(&cdn?(&1, dc_id, obfuscated?))
-      |> Enum.split_with(& &1.ipv6)
-
-    Enum.flat_map(ipv4 ++ ipv6, &parse/1)
+  def cdn_addresses(%{dc_options: options} = config, dc_id, obfuscated?) do
+    options
+    |> Enum.filter(&cdn?(&1, dc_id, obfuscated?))
+    |> in_order(config)
   end
 
   def cdn_addresses(_config, _dc_id, _obfuscated?), do: []
+
+  @doc """
+  Whether a TL `config` asks for IPv6 even where IPv4 works (`force_try_ipv6`).
+  """
+  @spec ipv6_first?(map() | nil) :: boolean()
+  def ipv6_first?(%{flags: flags}), do: :force_try_ipv6 in flags
+  def ipv6_first?(_config), do: false
+
+  defp in_order(options, config) do
+    {ipv6, ipv4} = Enum.split_with(options, & &1.ipv6)
+    ordered = if ipv6_first?(config), do: ipv6 ++ ipv4, else: ipv4 ++ ipv6
+    Enum.flat_map(ordered, &parse/1)
+  end
 
   defp usable?(option, dc_id, obfuscated?) do
     option.id == dc_id and not option.media_only and not option.cdn and

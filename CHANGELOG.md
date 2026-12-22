@@ -49,6 +49,11 @@ published on Hex; their notes are kept as a record of what the library does and 
   `msg_resend_req` gets the requests again under the same message ids, so the server can't run one
   twice.
 - An update sent again inside another container is delivered once.
+- **A running client keeps Telegram's addresses up to date.** It read `help.getConfig` once, at the
+  start. Now it reads it again when it expires and after `updateConfig` or `updateDcOptions`, at
+  random moments so many accounts don't ask at once, and less often while it fails. New addresses
+  go to the running connections as alternatives; a connection that works isn't dropped for them.
+- IPv6 addresses are tried first when Telegram asks for it (`force_try_ipv6`).
 
 ## 0.2.0 — 2026-12-22
 

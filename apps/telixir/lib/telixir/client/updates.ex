@@ -473,6 +473,12 @@ defmodule Telixir.Client.Updates do
 
   # `:pts_moved` only keeps the sequence (Telixir.Client.Updates.Kind.with_request/2).
   defp deliver(state, deliveries) do
+    # The client's own business too: the addresses it connects to.
+    for {%{_: kind} = update, _entities} <- deliveries,
+        kind in [:updateConfig, :updateDcOptions] do
+      :ok = Client.server_config(state.name, update)
+    end
+
     shown = for {%{_: kind}, _entities} = delivery <- deliveries, kind != :pts_moved, do: delivery
     Subscribers.deliver(state.name, shown)
   end

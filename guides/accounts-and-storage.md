@@ -104,7 +104,8 @@ Every DC session of the account goes the same way. The proxy and its secret are 
 `inspect/1`.
 
 When a DC's address doesn't answer, the next connection tries its other addresses from
-Telegram's config (IPv4, then IPv6) in turn.
+Telegram's config in turn: IPv4, then IPv6, or IPv6 first when Telegram asks for it. Each client
+keeps that config up to date while it runs. A connection that works stays on its address.
 
 ## Choosing a storage
 

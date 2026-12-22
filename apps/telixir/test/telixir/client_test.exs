@@ -612,7 +612,7 @@ defmodule Telixir.ClientTest do
   end
 
   describe "Telixir.Client.DC" do
-    test "finds IPv4, non-media, non-CDN addresses in a config" do
+    test "finds non-media, non-CDN addresses in a config, IPv4 ones first" do
       options = [
         Defaults.object(:dcOption, id: 4, ip_address: "::1", ipv6: true, port: 1),
         Defaults.object(:dcOption,
@@ -627,9 +627,14 @@ defmodule Telixir.ClientTest do
       ]
 
       config = Defaults.object(:config, dc_options: options)
-      assert DC.find(config, 4) == {:ok, {4, {10, 0, 0, 4}, 443}}
-      assert DC.find(config, 5) == :error
-      assert DC.find(nil, 4) == :error
+
+      assert DC.addresses(config, 4, false) == [
+               {{10, 0, 0, 4}, 443},
+               {{0, 0, 0, 0, 0, 0, 0, 1}, 1}
+             ]
+
+      assert DC.addresses(config, 5, false) == []
+      assert DC.addresses(nil, 4, false) == []
       assert DC.bootstrap(false) == {2, {149, 154, 167, 50}, 443}
     end
   end
