@@ -48,7 +48,7 @@ defmodule Telixir.Test.Case do
       `mix test --only telegram_e2e`
     * runs the module's tests one after another
     * once per module, starts the account's client from its saved session and checks it's
-      logged in (if not: run `mix telixir.login NAME`) and that the chat exists
+      logged in (if not: run `MIX_ENV=test mix telixir.login NAME`) and that the chat exists
     * before each test, opens a `Telixir.Test.Chat` with the chat (the `chat` in the context) and
       imports `Telixir.Test.Actions`, `Telixir.Test.Assertions` and `Telixir.Test.Buttons`
 

@@ -27,14 +27,10 @@ What it does:
 - SOCKS5 and MTProxy connections, and `:telemetry` events;
 - a fake Telegram, for testing bots in CI.
 
-What hasn't been checked against the real Telegram yet:
-
-- **Downloads from Telegram's CDN servers**: tested only against a fake server.
-- **Fake-TLS MTProxies** (`ee` secrets): the bytes are tested, a real proxy isn't.
-- **Long runs**: hours of load were run against a fake server, not a real account.
-- **The built-in addresses of DC 1 and DC 5**, used only for sessions imported from Pyrogram.
-
-Not there yet: secret chats, voice and video calls, and temporary keys (`auth.bindTempAuthKey`).
+Telixir doesn't implement all of MTProto. Temporary keys (perfect forward secrecy), WebSocket and HTTP
+transports, secret chats and calls are missing, and some parts were tested only against a fake server:
+CDN downloads, proxies, and runs of many hours. [What is supported](guides/protocol-support.md) has the
+whole list.
 
 ## Requirements
 
@@ -48,12 +44,14 @@ Elixir 1.18 or later, on OTP 27 or later. The only runtime dependency outside El
 ```elixir
 def deps do
   [
-    {:telixir, "~> 0.3"},
+    {:telixir, "~> 0.3.0"},
     # Optional: test your bots offline.
-    {:telixir_test, "~> 0.3", only: :test}
+    {:telixir_test, "~> 0.3.0", only: :test}
   ]
 end
 ```
+
+`~> 0.3.0` takes bug fixes, not 0.4, which may change the API.
 
 ## Quick start
 
@@ -133,6 +131,7 @@ children = [
 - [Bots](guides/bots.md) and [multi-step dialogs](guides/dialogs.md)
 - [Phoenix](guides/phoenix.md): supervision, configuration and login from a LiveView
 - [Testing](guides/testing.md): offline and live
+- [What is supported](guides/protocol-support.md), and how it was checked
 - [Coming from Telethon, Pyrogram or mtcute](guides/migrating.md)
 - [Upgrading](guides/upgrading.md)
 
@@ -175,7 +174,7 @@ On Windows, start the VM with `+MBmmbcs 1024`; the [Phoenix guide](guides/phoeni
 
 Before 1.0:
 
-- live checks of the paths listed under [Status](#status);
+- live checks of what was only [tested offline](guides/protocol-support.md);
 - history, chat lists and downloads in `Telixir.Test.Fake`;
 - pacing requests ahead of Telegram's limits, not only waiting after a `FLOOD_WAIT`.
 

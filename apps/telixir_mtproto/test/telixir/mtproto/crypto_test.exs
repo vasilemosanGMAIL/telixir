@@ -1,5 +1,7 @@
 defmodule Telixir.MTProto.CryptoTest do
   use ExUnit.Case, async: true
+
+  doctest_file("README.md")
   use ExUnitProperties
 
   alias Telixir.MTProto.AuthKey

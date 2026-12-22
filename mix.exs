@@ -65,6 +65,7 @@ defmodule TelixirUmbrella.MixProject do
         "guides/dialogs.md",
         "guides/phoenix.md",
         "guides/testing.md",
+        "guides/protocol-support.md",
         "guides/migrating.md",
         "guides/upgrading.md",
         "guides/updating-the-tl-layer.md",

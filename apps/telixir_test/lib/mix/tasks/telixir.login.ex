@@ -5,8 +5,8 @@ defmodule Mix.Tasks.Telixir.Login do
   Logs a test account in and saves its encrypted session, so `Telixir.Test.Case` suites can run
   without logging in:
 
-      mix telixir.login agent            # by QR code (needs the optional :eqrcode)
-      mix telixir.login agent --phone    # by phone number and code
+      MIX_ENV=test mix telixir.login agent            # by QR code (needs the optional :eqrcode)
+      MIX_ENV=test mix telixir.login agent --phone    # by phone number and code
 
   The account is one of `config :telixir_test, accounts: [...]` (`default` when none is named).
   `TG_API_ID`, `TG_API_HASH` and `TG_SESSION_KEY` must be set (see `Telixir.Test.Account`). Run it

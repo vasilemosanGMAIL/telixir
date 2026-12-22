@@ -119,12 +119,12 @@ defmodule Telixir.Test.Account do
         {:error,
          "can't read the session file #{path}: it was saved with another TG_SESSION_KEY, " <>
            "or it's damaged. Set the key it was saved with, or delete the file and log in " <>
-           "again with `mix telixir.login #{account}`"}
+           "again with `MIX_ENV=test mix telixir.login #{account}`"}
 
       {:error, :invalid_data} ->
         {:error,
          "can't read the session file #{path}: it's from another version of the library. " <>
-           "Delete it and log in again with `mix telixir.login #{account}`"}
+           "Delete it and log in again with `MIX_ENV=test mix telixir.login #{account}`"}
 
       {:error, reason} ->
         {:error, "can't read the session file #{path} (#{inspect(reason)})"}

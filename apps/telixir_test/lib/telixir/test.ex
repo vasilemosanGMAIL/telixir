@@ -33,11 +33,12 @@ defmodule Telixir.Test do
 
            config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
 
-       and `mix telixir.login agent` (by QR code, with the optional `:eqrcode` dependency,
-       or `--phone`).
+       and `MIX_ENV=test mix telixir.login agent` (by QR code, with the optional `:eqrcode`
+       dependency, or `--phone`).
     5. **Exclude the suite from plain `mix test`** in `test/test_helper.exs`,
        `ExUnit.start(exclude: [:telegram_e2e])`, and run it with
-       `mix test --only telegram_e2e`, before pushing or in CI with the secrets.
+       `mix test --only telegram_e2e` yourself before a release. Not in CI: the session is a
+       full login to the account.
 
   ## Reports in CI
 
@@ -53,9 +54,8 @@ defmodule Telixir.Test do
 
   Then:
 
-    * **Run the suite by its folder**, `mix test test/e2e --only telegram_e2e`: the
-      formatter reports excluded tests as skipped, so a run of the whole `test/` folder
-      would count every unit test as skipped.
+    * **The formatter reports excluded tests as skipped**: keep the live tests in a folder of
+      their own (`test/e2e`), and give CI the folders to run.
     * **Keep test names stable** (no dates or random values in them): CI follows a test's
       history, and tells new failures from known ones, by module and test name.
     * **A failure's report carries the test's conversation** (`Telixir.Test.Transcript`), with
