@@ -1,0 +1,5 @@
+Telixir
+Copyright 2026 Vasile Moșan
+
+The TL schemas in apps/telixir_tl/schema/ come from TDLib (https://github.com/tdlib/td)
+and are licensed under the Boost Software License 1.0; see apps/telixir_tl/schema/LICENSE_1_0.txt.

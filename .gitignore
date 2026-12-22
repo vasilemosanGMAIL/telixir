@@ -1,0 +1,35 @@
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# Output of the scripts in bench/ (the summary is bench/RESULTS.md).
+/bench/results/
+
+# Coverage reports from "mix test --cover" (root and each umbrella app).
+cover/
+
+# The directory Mix downloads your dependencies sources to.
+/deps/
+
+# Where third-party dependencies like ExDoc output generated docs.
+/doc/
+
+# Temporary files, for example, from tests.
+/tmp/
+
+# If the VM crashes, it generates a dump, let's ignore it too.
+erl_crash.dump
+
+# Also ignore archive artifacts (built via "mix archive.build").
+*.ez
+
+
+# Dialyzer PLTs (built locally / cached in CI).
+/priv/plts/
+
+# ExUnit @tag :tmp_dir folders (test session files).
+tmp/
+
+# macOS metadata (Finder files and zip resource forks).
+.DS_Store
+._*
+__MACOSX/

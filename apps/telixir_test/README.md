@@ -1,0 +1,190 @@
+# telixir_test
+
+Tests of Telegram bots from ExUnit, in two ways:
+
+- **offline**, against a fake Telegram inside your test (`Telixir.Test.Fake`): fast, no account and no
+  network, for CI;
+- **live**, driven by a real account against a real bot: the flows your users go through
+  (commands, buttons, photos, the bot's answers), run by hand before a release.
+
+## Offline
+
+```elixir
+test "answers /start" do
+  fake = Telixir.Test.Fake.start(handlers: [MyApp.EchoBot])
+
+  Telixir.Test.Fake.deliver(fake, "@ana", "/start")
+  Telixir.Test.Fake.assert_sent(fake, "@ana", "Send me something")
+end
+```
+
+## Live
+
+```elixir
+defmodule MyApp.E2E.TicketTest do
+  use Telixir.Test.Case, chat: "@my_support_bot", account: :agent, reset: "/cancel"
+
+  @tickets [
+    {"report a bug", "Bug", "Title: It crashes\nVersion: 1.2", ~r/Ticket #\d+ created/},
+    {"a bug without a version", "Bug", "Title: It crashes", ~r/Version is missing/}
+  ]
+
+  for {name, type, form, expected} <- @tickets do
+    test name, %{chat: chat} do
+      send!(chat, "/new")
+      chat |> assert_reply(~r/What is it about/) |> click!(unquote(type))
+      assert_reply(chat, ~r/Fill in the form/, skip: 1)
+      send!(chat, unquote(form))
+      send_photos!(chat, Path.wildcard("test/fixtures/screenshots/*.jpg"))
+      send!(chat, "/submit")
+      assert_reply(chat, unquote(Macro.escape(expected)), timeout: 60_000, skip: 1)
+    end
+  end
+end
+```
+
+When a step fails, you see the whole conversation:
+
+```
+no reply matching ~r/Ticket #\d+ created/ within 60000 ms
+
+Conversation with @my_support_bot, oldest first:
+  → /new
+  ← "What is it about?" [buttons: Bug | Question | Idea]
+  → (pressed "Bug")
+  ← "Fill in the form and send it"
+  → Title: It crashes\nVersion: 1.2
+  → (3 photos)
+  → /submit
+  ← "Something went wrong, try again later"
+```
+
+## Setting up live tests
+
+1. **A test bot.** Create a separate bot with @BotFather and run your app with its token while
+   the suite runs. One token must never be served by two running apps.
+2. **A test account.** Telegram's test servers no longer accept test phone numbers, so use a
+   dedicated real account (a second SIM, say), linked to a test user of your app.
+3. **Secrets, in the environment only:**
+   - `TG_API_ID` and `TG_API_HASH`, from my.telegram.org under "API development tools". The
+     test and production configurations shown there aren't needed.
+   - `TG_SESSION_KEY`, which you create yourself, once (Telegram doesn't give it): 32 random
+     bytes in base64 that encrypt the session file. Keep it, since a session can only be
+     read with the key it was saved with. In PowerShell, this saves one for your user (open
+     a new terminal afterwards):
+
+     ```powershell
+     [Environment]::SetEnvironmentVariable("TG_SESSION_KEY", [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)), "User")
+     ```
+
+     Elsewhere, run `openssl rand -base64 32` once and set `TG_SESSION_KEY` to its output
+     from your secret store.
+4. **The account,** in `config/test.exs`:
+
+   ```elixir
+   config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
+   ```
+
+   then log it in once:
+
+   ```sh
+   mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.2"} in your deps
+   mix telixir.login agent --phone    # or by phone number and code
+   ```
+
+   The session stays outside the project: the task refuses a path git would commit.
+5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in
+   `test/test_helper.exs`, and run it before pushing:
+
+   ```sh
+   mix test --only telegram_e2e
+   ```
+
+## Reports in CI
+
+Telixir.Test doesn't choose a reporter: ExUnit's formatters belong to your project. For the JUnit
+XML that Azure DevOps, GitLab or Jenkins turn into test charts (pass rate, new and existing
+failures, duration, history per test), add the formatter as a test-only dependency:
+
+```elixir
+# mix.exs
+{:junit_formatter, "~> 3.4", only: :test}
+```
+
+```elixir
+# config/test.exs
+config :junit_formatter,
+  report_dir: "_build/test-results",
+  automatic_create_dir?: true,
+  # In an umbrella, each app writes its own file.
+  prepend_project_name?: true
+```
+
+and turn it on in CI only. `TF_BUILD` is set by Azure Pipelines; most other CI systems set
+`CI`:
+
+```elixir
+# test/test_helper.exs
+formatters = if System.get_env("TF_BUILD"), do: [JUnitFormatter], else: []
+ExUnit.configure(formatters: formatters ++ [ExUnit.CLIFormatter])
+ExUnit.start(exclude: [:telegram_e2e])
+```
+
+An Azure Pipelines job, with the session file uploaded under Pipelines → Library → Secure
+files and the three secrets as secret variables:
+
+```yaml
+- task: DownloadSecureFile@1
+  name: session
+  inputs:
+    secureFile: agent.session
+
+- script: |
+    mkdir -p ~/.tg_test
+    cp "$(session.secureFilePath)" ~/.tg_test/agent.session
+    mix test test/e2e --only telegram_e2e
+  env:
+    MIX_ENV: test
+    TG_API_ID: $(TG_API_ID)
+    TG_API_HASH: $(TG_API_HASH)
+    TG_SESSION_KEY: $(TG_SESSION_KEY)
+
+- task: PublishTestResults@2
+  condition: succeededOrFailed()   # publish the failures too
+  inputs:
+    testResultsFormat: JUnit
+    testResultsFiles: "_build/test-results/*.xml"
+    mergeTestResults: true
+    testRunTitle: Telegram E2E
+```
+
+Good to know:
+
+- **Run the suite by its folder** (`mix test test/e2e --only telegram_e2e`). The formatter
+  reports excluded tests as skipped, so running the whole `test/` folder would count every
+  unit test as "skipped" in the charts.
+- **Keep test names stable**, with no dates or random values in them. CI follows a test's
+  history, and tells a new failure from a known one, by module and test name. Data-driven
+  names like `"creates a ticket: report a bug"` are fine.
+- **A failure's report carries the test's conversation.** Control characters are escaped,
+  so the XML stays valid. CI keeps the report with the run, so send only fake data in tests:
+  no real names or phone numbers.
+- **One run at a time per account.** Two jobs talking to the same bot as the same user would
+  read each other's replies. Queue the job, or give each parallel job its own account.
+
+## What a test gets
+
+- `use Telixir.Test.Case, chat: ..., account: ...`: one client per module from the saved session,
+  a fresh chat per test, an optional `reset:` command before each test, tests in order. A
+  suite talks only to the chat it names. `cleanup: true` deletes each test's messages after
+  it, so the chat doesn't fill up run after run.
+- `send!/3`, `send_photos!/3`, `send_files!/3`: send, recorded in the transcript.
+- `assert_reply/3`: the bot's next message, matching a regex, a substring or a function;
+  `skip:` lets other messages come first, `timeout:` waits longer for slow steps.
+- `refute_reply/2` (`timeout:`), `assert_edit/3`, `click!/3` (inline buttons and reply
+  keyboards), `assert_answer/2` (the answer to a pressed button).
+- `fake: [handlers: [MyApp.Bot]]` runs the same tests offline on a `Telixir.Test.Fake`, with no
+  account and no tag (`async: true` allowed); see `Telixir.Test.Case`.
+- Sends are spaced (500 ms by default) so long suites stay within Telegram's limits.
+
+Built on the [`telixir`](https://github.com/vasilemosanGMAIL/telixir) client.

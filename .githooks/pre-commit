@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs every quality gate before a commit (see CLAUDE.md "Quality gates").
+# Enable once per clone: git config core.hooksPath .githooks
+# Bypassing it (--no-verify) is not allowed by project policy.
+echo "pre-commit: running mix precommit..."
+exec mix precommit

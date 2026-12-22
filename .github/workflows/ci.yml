@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MIX_ENV: test
+
+jobs:
+  quality:
+    name: Quality and package installation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Erlang and Elixir
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Restore dependencies and compilation
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build/test
+          key: ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('.tool-versions', 'mix.lock') }}-${{ hashFiles('mix.exs', 'apps/**/mix.exs', 'apps/**/lib/**', 'config/**') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('.tool-versions', 'mix.lock') }}-
+
+      - name: Restore Dialyzer PLTs
+        id: plt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: priv/plts
+          key: ${{ runner.os }}-${{ runner.arch }}-plt-v1-${{ hashFiles('.tool-versions', 'mix.lock', 'mix.exs', 'apps/**/mix.exs') }}
+
+      - name: Fetch locked dependencies
+        run: mix deps.get --check-locked
+
+      - name: Run complete quality gate
+        id: quality
+        run: mix precommit
+
+      - name: Install and test standalone Hex packages
+        env:
+          TELIXIR_CI_VERSION: 0.0.0-ci.${{ github.run_id }}.${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          registry="$RUNNER_TEMP/telixir-hex-registry"
+          consumer="$RUNNER_TEMP/telixir-hex-consumer"
+          export HEX_HOME="$RUNNER_TEMP/telixir-consumer-hex-home"
+
+          # Rebuild the same version in every environment. The builder's immutability
+          # check rejects differing tarballs; the assertion verifies caller-state restoration.
+          # No umbrella compilation or shared signing key is needed for these builds.
+          for package_env in dev test prod; do
+            printf 'Checking package reproducibility with MIX_ENV=%s\n' "$package_env"
+            MIX_ENV="$package_env" elixir -e \
+              'Mix.start(); original = Mix.env(); Code.require_file("tools/local_hex.exs"); ^original = Mix.env()' -- \
+              --directory "$registry" --version "$TELIXIR_CI_VERSION"
+          done
+
+          python3 -m http.server 8770 --bind 127.0.0.1 \
+            --directory "$registry/public" > "$RUNNER_TEMP/telixir-registry.log" 2>&1 &
+          registry_pid=$!
+          trap 'kill "$registry_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused \
+            --retry-delay 1 --retry-max-time 15 --connect-timeout 2 --max-time 5 \
+            --output /dev/null \
+            http://127.0.0.1:8770/public_key
+
+          mix hex.repo add telixir_local http://127.0.0.1:8770 \
+            --public-key "$registry/public/public_key"
+          mkdir -p "$consumer"
+          cp tools/hex_consumer/mix.exs "$consumer/mix.exs"
+          cd "$consumer"
+          mix deps.get
+          mix compile --warnings-as-errors
+          mix run --no-start "$GITHUB_WORKSPACE/tools/hex_consumer_smoke.exs"
+
+      # Only a successful push to main may populate reusable caches. PRs restore only.
+      - name: Save dependencies and compilation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build/test
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+
+      - name: Save Dialyzer PLTs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.plt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: priv/plts
+          key: ${{ steps.plt-cache.outputs.cache-primary-key }}
+
+      - name: Upload coverage reports
+        if: always() && steps.quality.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/*/cover/
+          if-no-files-found: ${{ steps.quality.outcome == 'success' && 'error' || 'ignore' }}
+          retention-days: 7
