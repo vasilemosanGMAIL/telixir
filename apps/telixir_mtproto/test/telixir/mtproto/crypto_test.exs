@@ -187,17 +187,24 @@ defmodule Telixir.MTProto.CryptoTest do
     end
 
     test "RSA_PAD draws a new temporary key until the result is below the modulus" do
+      # One key in 1,024 is below this modulus. Seeded, so every run makes the same tries.
       %{public: public} = FakeServer.rsa()
-      small = %{public | n: div(public.n, 1_000_000)}
-      {:ok, calls} = Agent.start_link(fn -> 0 end)
+      small = %{public | n: Integer.pow(2, 2038) - 1}
+      seed = :rand.seed_s(:exsss, 1)
+      {:ok, source} = Agent.start_link(fn -> {0, seed} end)
 
       random = fn size ->
-        Agent.update(calls, &(&1 + 1))
-        :crypto.strong_rand_bytes(size)
+        Agent.get_and_update(source, fn {calls, state} ->
+          {bytes, next} = :rand.bytes_s(size, state)
+          {bytes, {calls + 1, next}}
+        end)
       end
 
-      assert byte_size(RSA.encrypt_pad("data", small, random)) == 256
-      assert Agent.get(calls, & &1) > 2
+      encrypted = RSA.encrypt_pad("data", small, random)
+      assert byte_size(encrypted) == 256
+      assert :binary.decode_unsigned(encrypted) < small.n
+      # The padding, then more than one key.
+      assert Agent.get(source, &elem(&1, 0)) > 2
     end
 
     test "from_pem/1 reads PKCS#1 and SubjectPublicKeyInfo keys, with their fingerprints" do
