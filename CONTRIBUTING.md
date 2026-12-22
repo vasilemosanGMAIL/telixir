@@ -75,7 +75,8 @@ tools/packages.sh check
 ```
 
 It builds the four tarballs with the `mix.exs` files that are published, installs them in a new project
-from a local copy of hex.pm, and has a bot conversation there. It publishes nothing.
+from a local copy of hex.pm, has a bot conversation there, and rehearses the publishing. It publishes
+nothing.
 `tools/packages.sh build DIR` only builds them, to look at their files and dependencies.
 
 Put the date in the changelog, commit, and check the docs and the version for the tag you're about to
@@ -85,18 +86,24 @@ make:
 elixir tools/release_check.exs v0.3.0
 ```
 
-Push the tag before you publish the docs: their source links point to it.
+Tag that commit, push the tag, and check it out: the source links in the docs point to it.
 
-The packages depend on each other, so publish them in this order, each from its own folder:
-`apps/telixir_tl`, `apps/telixir_mtproto`, `apps/telixir`, `apps/telixir_test`.
+Sign in once with `mix hex.user auth`. The packages depend on each other, so publish them in this
+order, and stop at the first that fails:
 
 ```sh
-TELIXIR_PUBLISH=1 mix hex.publish package
-mix hex.publish docs
+tools/packages.sh publish telixir_tl
+tools/packages.sh publish telixir_mtproto
+tools/packages.sh publish telixir
+tools/packages.sh publish telixir_test
 ```
 
-`TELIXIR_PUBLISH=1` turns the umbrella dependencies into versioned ones, which Hex requires. The
-script sets it too.
+Each command publishes a package, once you confirm, and then its docs. It works in a temporary copy,
+where the other packages come from Hex instead of this repository. If only the docs fail, run
+`mix hex.publish docs` in the app's folder.
+
+The first release of a package can be replaced or taken back for 24 hours, a later one for an hour:
+`mix hex.publish --revert VERSION`. After that, `mix hex.retire` only warns people off it.
 
 ## License
 
