@@ -51,6 +51,7 @@ result before you retry.
 | Uploads, and downloads from another DC | Live |
 | Downloads from CDN DCs | Offline |
 | Updates in order, with gaps filled | Offline, beyond what the live suite receives |
+| Updates that come during a login | Offline |
 | Groups, members, invites | Offline |
 | Secret chats (end-to-end encrypted) | No |
 | Voice and video calls | No |

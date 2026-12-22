@@ -51,6 +51,12 @@ published on Hex; their notes are kept as a record of what the library does and 
   `msg_resend_req` gets the requests again under the same message ids, so the server can't run one
   twice.
 - An update sent again inside another container is delivered once.
+- **Updates that come during a login are no longer lost or late.** Until `updates.getState` was
+  answered, the client dropped them. If the answer already counted one, it never came back;
+  otherwise it came with the next update, or after 15 minutes. Now they're held, and each is
+  delivered once, in order. A login with nothing new makes no extra request.
+- **A login whose first `updates.getState` fails still gets updates.** The request was never tried
+  again, so the client delivered none until it restarted. Now it's tried again, with a backoff.
 - **A running client keeps Telegram's addresses up to date.** It read `help.getConfig` once, at the
   start. Now it reads it again when it expires and after `updateConfig` or `updateDcOptions`, at
   random moments so many accounts don't ask at once, and less often while it fails. New addresses

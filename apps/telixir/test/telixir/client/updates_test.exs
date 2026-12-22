@@ -29,9 +29,12 @@ defmodule Telixir.Client.UpdatesTest do
   # The engine's await_synced/2 and its idle timer, against FakeTelegram.
   use ExUnit.Case, async: true
 
+  alias Telixir.Client.Lookup
   alias Telixir.Client.Updates
   alias Telixir.Client.Updates.Fetcher
+  alias Telixir.Client.Updates.Held
   alias Telixir.MTProto.FakeServer
+  alias Telixir.TL.Defaults
 
   @phone "+99966 2 1234"
   @code "22222"
@@ -137,6 +140,189 @@ defmodule Telixir.Client.UpdatesTest do
       assert_received {:saved, :save, %{pts: later}}
       assert later > pts
     end
+  end
+
+  describe "updates that come during the first login" do
+    test "are delivered when updates.getState already counts them, without a difference" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+
+      for text <- ["one", "two"], do: FakeTelegram.incoming(fake, 7, text)
+      release.()
+
+      assert texts(2) == ["one", "two"]
+      assert_settled(client, fake, 0)
+    end
+
+    test "are delivered when updates.getState doesn't count them yet, in order" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+
+      for pts <- [2, 1], do: push(fake, pts)
+      release.()
+
+      assert texts(2) == ["m1", "m2"]
+      assert_settled(client, fake, 0)
+    end
+
+    test "are delivered when they come before the client knows it's logged in" do
+      %{client: client, fake: fake, release: release} = login_held(:"auth.signIn")
+
+      # Not the account's: nobody gets it after the login.
+      token = %{_: :updateShort, update: %{_: :updateLoginToken}, date: 0}
+      FakeTelegram.push_updates(fake, token)
+      _id = FakeTelegram.incoming(fake, 7, "one")
+      release.()
+
+      assert texts(1) == ["one"]
+      assert_settled(client, fake, 0)
+    end
+
+    test "are delivered when the answer to updates.getState overtakes them" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+      {:ok, pid, _entry} = Lookup.lookup(client)
+
+      :ok = :sys.suspend(pid)
+      _id = FakeTelegram.incoming(fake, 7, "one")
+      release.()
+      # Time for the answer to reach the engine, if it doesn't wait for the client.
+      Process.sleep(200)
+      :ok = :sys.resume(pid)
+
+      assert texts(1) == ["one"]
+      assert_settled(client, fake, 0)
+    end
+
+    test "one that got lost on the way is fetched at once, and nothing comes twice" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+
+      _id = FakeTelegram.incoming(fake, 7, "one")
+      # Counted by the server, never pushed.
+      2 = FakeTelegram.next_pts(fake.state)
+      missed = message(2, "two")
+      FakeTelegram.script_difference(fake, [difference([missed], 2)])
+      release.()
+
+      assert texts(2) == ["one", "two"]
+      assert_settled(client, fake, 1)
+    end
+
+    test "a short message from someone unknown is fetched with its user" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+
+      1 = FakeTelegram.next_pts(fake.state)
+      fields = [id: 1, user_id: 7, message: "one", pts: 1, pts_count: 1, date: 0]
+      short = Defaults.object(:updateShortMessage, fields)
+      FakeTelegram.push_updates(fake, short)
+      missed = message(1, "one")
+      FakeTelegram.script_difference(fake, [difference([missed], 1)])
+      release.()
+
+      assert texts(1) == ["one"]
+      assert_settled(client, fake, 1)
+    end
+
+    test "are still delivered when updates.getState fails first" do
+      %{client: client, fake: fake, release: release} = login_held(:"auth.signIn")
+      FakeTelegram.fail(fake.state, :"updates.getState", [{400, "FAILED"}])
+
+      _id = FakeTelegram.incoming(fake, 7, "one")
+      release.()
+      engine = engine(client)
+      :ok = await_failure(engine)
+      assert %{sync: nil} = :sys.get_state(engine)
+      send(engine, :retry_fetches)
+
+      assert texts(1) == ["one"]
+      assert_settled(client, fake, 0)
+    end
+
+    test "are forgotten when the account logs out before the answer" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+
+      _id = FakeTelegram.incoming(fake, 7, "one")
+      assert Telixir.log_out(client) == :ok
+      release.()
+
+      engine = engine(client)
+      assert %{sync: nil, early: early, held: held} = :sys.get_state(engine)
+      assert early == %{}
+      assert Held.pop(held) == :empty
+      refute_received {:telixir_update, _client, _update, _entities}
+    end
+
+    test "a login with nothing new asks for no difference" do
+      %{client: client, fake: fake, release: release} = login_held(:"updates.getState")
+      release.()
+      assert_settled(client, fake, 0)
+    end
+  end
+
+  # A client logging in, subscribed, with the answer to `method` held until `release.()`.
+  defp login_held(method) do
+    fake = FakeTelegram.start(accounts: %{@phone => %{id: 42, password: nil}})
+    client = start_client(fake)
+    :ok = Telixir.subscribe(client)
+    ref = make_ref()
+    FakeTelegram.fail(fake.state, method, [{:hold, self(), ref}])
+    login = Task.async(fn -> Telixir.login(client, phone: @phone, code: @code) end)
+    assert_receive {:held, ^ref, server}, 5_000
+
+    release = fn ->
+      send(server, {:release, ref})
+      assert {:ok, _user} = Task.await(login)
+    end
+
+    %{client: client, fake: fake, release: release}
+  end
+
+  # The next `count` messages, in the order they came.
+  defp texts(count) do
+    for _n <- 1..count do
+      assert_receive {:telixir_update, _client, %{_: :updateNewMessage, message: message}, _e},
+                     2_000
+
+      message.message
+    end
+  end
+
+  # Nothing more is delivered, and `updates.getDifference` was asked `differences` times. The
+  # wait is longer than the engine's for a gap (500 ms).
+  defp assert_settled(client, fake, differences) do
+    :ok = Updates.await_synced(client, 2_000)
+    refute_receive {:telixir_update, _client, _update, _entities}, 700
+    assert count_calls(fake, :"updates.getDifference") == differences
+    assert count_calls(fake, :"updates.getState") >= 1
+  end
+
+  defp await_failure(engine, attempts \\ 200) do
+    cond do
+      :sys.get_state(engine).fetcher.failures > 0 -> :ok
+      attempts == 0 -> flunk("updates.getState didn't fail")
+      true -> Process.sleep(10) && await_failure(engine, attempts - 1)
+    end
+  end
+
+  # Pushed without moving the state the server gives.
+  defp push(fake, pts) do
+    update = %{_: :updateNewMessage, message: message(pts, "m#{pts}"), pts: pts, pts_count: 1}
+    container = %{_: :updates, updates: [update], users: [], chats: [], date: 0, seq: 0}
+    FakeTelegram.push_updates(fake, container)
+  end
+
+  defp message(id, text) do
+    peer = %{_: :peerUser, user_id: 7}
+    Defaults.object(:message, id: id, peer_id: peer, message: text, date: 1)
+  end
+
+  defp difference(messages, pts) do
+    %{
+      _: :"updates.difference",
+      new_messages: messages,
+      new_encrypted_messages: [],
+      other_updates: [],
+      chats: [],
+      users: [Defaults.object(:user, id: 7, access_hash: 70, first_name: "Ana")],
+      state: %{_: :"updates.state", pts: pts, qts: 0, date: 1, seq: 0, unread_count: 0}
+    }
   end
 
   defp flush_saves do

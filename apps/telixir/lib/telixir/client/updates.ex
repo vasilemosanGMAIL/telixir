@@ -24,6 +24,10 @@ defmodule Telixir.Client.Updates do
   is capped (`Telixir.Client.Updates.Held`): past 10,000 updates, users and chats, they're dropped
   for one more difference, which brings them back.
 
+  Updates are held too from a login until `updates.getState` says where the account stands. It
+  may already count them, so the sequences start before the earliest one
+  (`Telixir.Client.Updates.Early`), and each is delivered once.
+
   Subscribers live in `Telixir.Client.Subscribers`, not in the engine: they can subscribe before the
   client starts, and keep their subscription when the engine restarts.
 
@@ -48,6 +52,7 @@ defmodule Telixir.Client.Updates do
   alias Telixir.Client.Peers
   alias Telixir.Client.Requests
   alias Telixir.Client.Subscribers
+  alias Telixir.Client.Updates.Early
   alias Telixir.Client.Updates.Fetcher
   alias Telixir.Client.Updates.Held
   alias Telixir.Client.Updates.Sync
@@ -71,7 +76,7 @@ defmodule Telixir.Client.Updates do
 
   @doc """
   Waits until the engine of client `name` knows where the account's updates stand: before
-  that, pushed updates are dropped (they're fetched as a difference). For `Telixir.Test.Fake`, which
+  that, pushed updates are held, and delivered once it does. For `Telixir.Test.Fake`, which
   pushes updates as soon as a test asks. The engine answers when it gets there, so there's
   no polling. `:not_running` when the client has no engine (yet), `:timeout` after `timeout`.
   """
@@ -177,6 +182,7 @@ defmodule Telixir.Client.Updates do
       saved: nil,
       fetcher: Fetcher.new(),
       held: Held.new(),
+      early: Early.new(),
       gap_timer: nil,
       idle_timer: nil,
       active_at: 0,
@@ -189,8 +195,14 @@ defmodule Telixir.Client.Updates do
 
   defp do_handle_continue(:start, state), do: {:noreply, start(state)}
 
-  defp do_handle_cast({:bytes, body}, %{sync: nil} = state) when is_binary(body),
-    do: {:noreply, state}
+  # Before the engine knows where updates stand. One that doesn't decode has no position to
+  # start from; if the server's state counts it, Early.behind?/2 has it fetched.
+  defp do_handle_cast({:bytes, body}, %{sync: nil} = state) do
+    case Api.decode(body) do
+      {:ok, object} -> {:noreply, early(state, object)}
+      {:error, _reason} -> {:noreply, state}
+    end
+  end
 
   defp do_handle_cast({:bytes, body}, state) do
     case Api.decode(body) do
@@ -200,7 +212,14 @@ defmodule Telixir.Client.Updates do
     end
   end
 
-  defp do_handle_cast({:result, _object}, %{sync: nil} = state), do: {:noreply, state}
+  # A result comes from the caller's process, so one from before a logout can come after it:
+  # it's held only for a known account.
+  defp do_handle_cast({:result, _object}, %{sync: nil, user_id: nil} = state),
+    do: {:noreply, state}
+
+  defp do_handle_cast({:result, object}, %{sync: nil} = state),
+    do: {:noreply, early(state, object)}
+
   defp do_handle_cast({:result, object}, state), do: {:noreply, arrived(state, {:object, object})}
   defp do_handle_cast(:new_session, %{sync: nil} = state), do: {:noreply, state}
   defp do_handle_cast(:new_session, state), do: {:noreply, arrived(state, :lost)}
@@ -213,7 +232,7 @@ defmodule Telixir.Client.Updates do
     :ok = Peers.clear(state.peers)
     fetcher = Fetcher.cancel(state.fetcher)
     forgotten = %{state | user_id: nil, sync: nil, saved: nil, fetcher: fetcher}
-    {:noreply, cancel_timers(%{forgotten | held: Held.new()})}
+    {:noreply, cancel_timers(%{forgotten | held: Held.new(), early: Early.new()})}
   end
 
   defp do_handle_info({ref, result}, state) when is_reference(ref) do
@@ -319,10 +338,24 @@ defmodule Telixir.Client.Updates do
       else: take(state, item)
   end
 
+  # Held until updates.getState is answered. The update of a login can come before the client
+  # says who logged in (`user_id: nil`).
+  defp early(state, object) do
+    if state.user_id != nil or Early.account?(object) do
+      held = Held.push(state.held, {:object, object})
+      %{state | held: held, early: Early.note(state.early, object)}
+    else
+      state
+    end
+  end
+
   defp take(state, {:object, object}), do: incoming(state, object)
   defp take(state, :lost), do: fetch(state, :common)
 
-  # Applies what was held, in order, until a request starts again.
+  # Applies what was held, in order, until a request starts again. Without a sync (a login's
+  # updates.getState failed) it stays held for the next try.
+  defp replay(%{sync: nil} = state), do: state
+
   defp replay(state) do
     with false <- Fetcher.busy?(state.fetcher),
          {item, rest} <- Held.pop(state.held) do
@@ -393,13 +426,23 @@ defmodule Telixir.Client.Updates do
       {:ok, request} ->
         name = state.name
         :ok = difference_event(name, key)
-        invoke = fn -> Requests.invoke(name, request) end
+        invoke = fn -> invoke(name, key, request) end
         %{state | fetcher: Fetcher.run(state.fetcher, key, invoke)}
 
       {:forget, id} ->
         followed(state, Sync.forget_channel(state.sync, id))
     end
   end
+
+  # Updates come through the client, answers don't: one that came before the answer may still
+  # be on its way. A call to the client lets it pass first.
+  defp invoke(name, :state, request) do
+    result = Requests.invoke(name, request)
+    _nothing_saved = Client.updates_state(name)
+    result
+  end
+
+  defp invoke(name, _key, request), do: Requests.invoke(name, request)
 
   defp request(_state, :state), do: {:ok, %{_: :"updates.getState"}}
 
@@ -424,6 +467,19 @@ defmodule Telixir.Client.Updates do
     end
   end
 
+  # The first answer: what came before it applies, from where it starts. Still behind the
+  # server's state after that, something got lost on the way: the difference has it.
+  defp answered(%{sync: nil} = state, :state, {:ok, server} = result) do
+    next =
+      state
+      |> outcome(:state, result)
+      |> replay()
+
+    if next.sync != nil and Early.behind?(next.sync, server),
+      do: fetch(next, :common),
+      else: next
+  end
+
   # A request answered: apply it, start channels that waited for a slot, then what was held.
   defp answered(state, key, result) do
     state
@@ -434,12 +490,20 @@ defmodule Telixir.Client.Updates do
 
   defp outcome(%{user_id: user_id, sync: nil} = state, :state, {:ok, server})
        when is_integer(user_id) do
-    sync = Sync.new(server, user_id)
+    sync =
+      state.early
+      |> Early.start(server)
+      |> Sync.new(user_id)
 
-    %{state | sync: sync, fetcher: Fetcher.succeeded(state.fetcher)}
+    %{state | sync: sync, early: Early.new(), fetcher: Fetcher.succeeded(state.fetcher)}
     |> followed({[], sync, []})
     |> idle()
   end
+
+  # Still logged in: without this answer the engine has no start, so it's asked again.
+  defp outcome(%{user_id: user_id, sync: nil} = state, :state, {:error, error})
+       when is_integer(user_id),
+       do: %{state | fetcher: Fetcher.failed(state.fetcher, :state, error)}
 
   # Logged out while it ran.
   defp outcome(%{sync: nil} = state, _key, _result), do: state
