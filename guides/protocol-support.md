@@ -3,8 +3,8 @@
 Telixir implements the parts of MTProto 2.0 and of Telegram's API that a client for accounts and bots
 needs. It doesn't implement all of either. This page says which parts, and how each was checked.
 
-- **Live**: used against the real Telegram. The last full run of the live suite was on 18 December
-  2026, with a user account, before version 0.3.0.
+- **Live**: used against the real Telegram. The last full run of the live suite was on 22 December
+  2026, with a user account, on the code of 0.3.0 before its last fixes to updates during a login.
 - **Offline**: covered only by tests against fake servers, or byte for byte against other clients.
   It follows Telegram's documentation, and may still meet something unexpected on the real servers.
 - **No**: not implemented.
