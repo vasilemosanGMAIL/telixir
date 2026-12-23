@@ -282,6 +282,9 @@ binary.
 `storage_save.exs` measures saving a session with `Telixir.Storage.File`: `save/2`, which syncs to
 disk before the rename, next to `save_progress/2`, which doesn't.
 
+`storage_peers.exs` measures saving one changed peer with `Telixir.Storage.File`, which rewrites
+the whole peers file, with 1,000 to 50,000 peers saved, and opening that file alone.
+
 `peers.exs` measures the peer cache (`Telixir.Client.Peers`): storing the users and chats of an
 update, next to an earlier version of it, and finding a peer by username or id.
 

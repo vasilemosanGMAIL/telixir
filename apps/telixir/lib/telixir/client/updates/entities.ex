@@ -51,43 +51,58 @@ defmodule Telixir.Client.Updates.Entities do
     trimmed
   end
 
-  # The updates of a batch share one entities term: it's indexed once, and `===` on the same
-  # term is a pointer compare.
+  # The updates of a batch share one entities term: it's measured and indexed once, and `===`
+  # on the same term is a pointer compare.
+  defp trim_one({update, entities}, {by_id, same} = index) when same === entities,
+    do: {{update, named(update, entities, by_id)}, index}
+
   defp trim_one({update, %{users: users, chats: chats} = entities} = delivery, index) do
     if small?(users, chats) do
       {delivery, index}
     else
-      {by_id, _same} = index = index_of(entities, index)
-      {user_ids, chat_ids} = walk(update, {%{}, %{}})
-      kept_users = for {id, true} <- user_ids, user = by_id.users[id], do: user
-      kept_chats = for {id, true} <- chat_ids, chat <- Map.get(by_id.chats, id, []), do: chat
-      {{update, %{entities | users: kept_users, chats: kept_chats}}, index}
+      by_id = by_id(users, chats)
+      {{update, named(update, entities, by_id)}, {by_id, entities}}
     end
   end
 
-  defp index_of(entities, {_by_id, same} = index) when same === entities, do: index
+  # A basic group and a channel can share an id: both are kept.
+  defp by_id(users, chats),
+    do: %{users: Map.new(users, &{&1.id, &1}), chats: Enum.group_by(chats, & &1.id)}
 
-  defp index_of(%{users: users, chats: chats} = entities, _other) do
-    # A basic group and a channel can share an id: both are kept.
-    by_id = %{users: Map.new(users, &{&1.id, &1}), chats: Enum.group_by(chats, & &1.id)}
-    {by_id, entities}
+  defp named(update, entities, by_id) do
+    {user_ids, chat_ids} = walk(update, {%{}, %{}})
+    users = for {id, true} <- user_ids, user = by_id.users[id], do: user
+    chats = for {id, true} <- chat_ids, chat <- Map.get(by_id.chats, id, []), do: chat
+    %{entities | users: users, chats: chats}
   end
 
   defp small?(users, chats), do: length(users) + length(chats) <= @small
 
-  defp walk(map, acc) when is_map(map), do: :maps.fold(&field/3, acc, map)
-  defp walk(list, acc) when is_list(list), do: Enum.reduce(list, acc, &walk/2)
+  defp walk(map, acc) when is_map(map) do
+    map
+    |> :maps.to_list()
+    |> fields(acc)
+  end
+
+  defp walk(list, acc) when is_list(list), do: items(list, acc)
   defp walk(_other, acc), do: acc
 
-  defp field(key, id, {users, chats}) when key in @user_keys and is_integer(id),
-    do: {Map.put(users, id, true), chats}
+  defp items([item | rest], acc), do: items(rest, walk(item, acc))
+  defp items([], acc), do: acc
 
-  defp field(key, id, {users, chats}) when key in @chat_keys and is_integer(id),
-    do: {users, Map.put(chats, id, true)}
+  # A loop over the fields as a list, by value first: most fields of a decoded message are
+  # `nil`. A third faster than :maps.fold/3 with a clause per key (bench/delivery.exs).
+  defp fields([{_key, nil} | rest], acc), do: fields(rest, acc)
 
-  defp field(:users, [id | _rest] = ids, {users, chats}) when is_integer(id),
-    do: {Enum.reduce(ids, users, &Map.put(&2, &1, true)), chats}
+  defp fields([{key, id} | rest], {users, chats}) when is_integer(id) and key in @user_keys,
+    do: fields(rest, {Map.put(users, id, true), chats})
 
-  defp field(_key, value, acc) when is_map(value) or is_list(value), do: walk(value, acc)
-  defp field(_key, _value, acc), do: acc
+  defp fields([{key, id} | rest], {users, chats}) when is_integer(id) and key in @chat_keys,
+    do: fields(rest, {users, Map.put(chats, id, true)})
+
+  defp fields([{:users, [id | _more] = ids} | rest], {users, chats}) when is_integer(id),
+    do: fields(rest, {Enum.reduce(ids, users, &Map.put(&2, &1, true)), chats})
+
+  defp fields([{_key, value} | rest], acc), do: fields(rest, walk(value, acc))
+  defp fields([], acc), do: acc
 end

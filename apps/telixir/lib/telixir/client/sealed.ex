@@ -18,6 +18,7 @@ defmodule Telixir.Client.Sealed do
     :"Elixir.TG.Storage.Peer" => Peer,
     :"Elixir.MTProto.AuthKey" => AuthKey
   }
+  @legacy_names for module <- Map.keys(@legacy_modules), do: :erlang.atom_to_binary(module)
 
   @magic "TGS1"
 
@@ -69,10 +70,15 @@ defmodule Telixir.Client.Sealed do
   # and :safe refuses new atoms and functions.
   # sobelow_skip ["Misc.BinToTerm"]
   defp safe_term(plain) do
-    plain
-    |> :erlang.binary_to_term([:safe])
-    |> upgrade()
+    term = :erlang.binary_to_term(plain, [:safe])
+    if legacy?(plain), do: upgrade(term), else: term
   end
+
+  # term_to_binary/1 writes atoms by name, so bytes without an old module's name hold no old
+  # struct. Looking for the names costs a tenth of rebuilding every map, which took as long as
+  # the decoding itself on each save of a large peer cache (bench/storage_peers.exs). A name
+  # that's only text in the data costs that walk and changes nothing.
+  defp legacy?(plain), do: Enum.any?(@legacy_names, &(:binary.match(plain, &1) != :nomatch))
 
   defp upgrade(%{__struct__: module} = value) when is_map_key(@legacy_modules, module) do
     value

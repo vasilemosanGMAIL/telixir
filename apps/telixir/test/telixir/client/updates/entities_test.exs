@@ -59,6 +59,20 @@ defmodule Telixir.Client.Updates.EntitiesTest do
     assert [{^update, ^small}, _second] = Entities.trim([{update, small}, {update, small}])
   end
 
+  test "updates of different batches each get their own batch's entities" do
+    update = %{_: :updateNewMessage, message: %{peer_id: %{_: :peerUser, user_id: 1}}}
+    renamed = for user <- @users, do: Map.put(user, :first_name, "New")
+    other = %{@entities | users: renamed}
+    small = %{users: [%{_: :user, id: 2}], chats: []}
+
+    deliveries = for entities <- [@entities, other, small, @entities], do: {update, entities}
+
+    trimmed = for {^update, entities} <- Entities.trim(deliveries), do: entities
+    assert [first, second, ^small, first] = trimmed
+    assert first == %{users: [%{_: :user, id: 1}], chats: []}
+    assert second == %{users: [%{_: :user, id: 1, first_name: "New"}], chats: []}
+  end
+
   test "a basic group and a channel with the same id are both kept" do
     group = %{_: :chat, id: 100, title: "group"}
     entities = %{@entities | chats: [group | @chats]}

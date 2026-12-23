@@ -15,6 +15,14 @@ here. They're released together, under one version.
 - The `[:telixir, ...]` telemetry events (`Telixir.Telemetry`) are public API: a removed event or
   metadata key is breaking; a new one isn't.
 
+## Unreleased
+
+### Changed
+
+- **Less CPU for accounts with many updates or many peers.** Picking the users and chats each update
+  of a batch names takes 30 to 40% less time. Opening a saved cache of 10,000 peers or more takes
+  about 30% less; `Telixir.Storage.File` does that on every save of changed peers.
+
 ## 0.3.1 — 2026-12-23
 
 ### Fixed
