@@ -39,7 +39,7 @@ Elixir 1.18 or later, on OTP 27 or later. The only runtime dependency outside El
 
 ## Installation
 
-> **Not on Hex yet.** The package will be published with version 0.3.0.
+Add it to your dependencies in `mix.exs`:
 
 ```elixir
 def deps do
