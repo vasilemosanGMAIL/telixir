@@ -40,6 +40,8 @@ fetch_external() {
     while read -r app version; do
       mix hex.package fetch "$app" "$version" --output "$1" </dev/null >/dev/null
     done
+  # The oldest one telixir_test accepts; mix.lock has the newest.
+  mix hex.package fetch eqrcode 0.2.1 --output "$1"
 }
 
 # A copy of the repository in $1, with the dependencies of $2 from Hex. `mix hex.publish` needs
@@ -122,6 +124,14 @@ check() {
   cd "$work/consumer"
   export TELIXIR_VERSION
   TELIXIR_VERSION="$(version telixir)"
+  consume
+  # QR codes are optional: again with each eqrcode that telixir_test accepts.
+  EQRCODE_VERSION=0.2.1 consume
+  EQRCODE_VERSION="~> 0.3.0" consume
+}
+
+consume() {
+  rm -f mix.lock
   mix deps.get
   mix compile --warnings-as-errors
   mix run --no-start "$root/tools/hex_consumer_smoke.exs"

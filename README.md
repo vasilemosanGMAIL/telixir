@@ -53,6 +53,15 @@ end
 
 `~> 0.3.0` takes bug fixes, not 0.4, which may change the API.
 
+Telixir is four packages, but most projects add only `telixir`:
+
+| Package | What it does | Do you add it? |
+|---|---|---|
+| [`telixir`](https://hexdocs.pm/telixir) | The client: accounts, login, messages, bots | Yes |
+| [`telixir_test`](https://hexdocs.pm/telixir_test) | Tests for your bots, offline or live | Only for tests |
+| [`telixir_mtproto`](https://hexdocs.pm/telixir_mtproto) | The encrypted connection to Telegram | No, it comes with `telixir` |
+| [`telixir_tl`](https://hexdocs.pm/telixir_tl) | Telegram's binary format | No, it comes with `telixir` |
+
 ## Quick start
 
 You need an `api_id` and an `api_hash`, for bots too. Create them at
@@ -80,7 +89,7 @@ children = [
 ### With your own account
 
 Log in once, from `iex -S mix`. Telegram often doesn't deliver login codes to third-party apps, so
-a QR code is the reliable way. With `{:eqrcode, "~> 0.2"}` in your dependencies:
+a QR code is the reliable way. With `{:eqrcode, "~> 0.3.0"}` in your dependencies:
 
 ```elixir
 Telixir.qr_login(:agent_42, qr: fn code -> code.url |> EQRCode.encode() |> EQRCode.render() end)

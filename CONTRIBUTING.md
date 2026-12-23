@@ -83,7 +83,7 @@ Put the date in the changelog, commit, and check the docs and the version for th
 make:
 
 ```sh
-elixir tools/release_check.exs v0.3.0
+elixir tools/release_check.exs v0.3.1
 ```
 
 Tag that commit, push the tag, and check it out: the source links in the docs point to it.

@@ -26,6 +26,20 @@ defmodule PackageInstallationTest do
     send!(chat, "installed")
     assert_reply(chat, "Hex: installed")
   end
+
+  if System.get_env("EQRCODE_VERSION") do
+    # The same squares from every eqrcode version telixir_test accepts.
+    test "a login's QR code is drawn" do
+      url = "tg://login?token=AAAA"
+      assert Telixir.Test.QR.available?()
+      assert :erlang.phash2(Telixir.Test.QR.lines(url)) == 12_212_395
+      assert url |> EQRCode.encode() |> EQRCode.svg() =~ "<svg"
+    end
+  else
+    test "QR codes are optional" do
+      refute Telixir.Test.QR.available?()
+    end
+  end
 end
 
 %{failures: failures} = ExUnit.run()

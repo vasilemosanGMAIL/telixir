@@ -33,7 +33,7 @@ third-party apps. The user scans the code in a Telegram app where they're alread
 ```
 
 - `show_qr/1` displays `url` as a QR code. In a LiveView, render it with a QR library such
-  as `eqrcode` (`url |> EQRCode.encode() |> EQRCode.svg()`).
+  as `{:eqrcode, "~> 0.3.0"}` (`url |> EQRCode.encode() |> EQRCode.svg()`).
 - The callback runs again with each new code, about every 30 seconds.
 - `:password` is only needed when the account has 2FA. Without it, such an account returns
   `{:password_required, %{hint: hint}}`, and `Telixir.Auth.check_password/3` finishes the login.

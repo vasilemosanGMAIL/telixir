@@ -1,7 +1,7 @@
 defmodule Telixir.Test.MixProject do
   use Mix.Project
 
-  @version "0.3.0"
+  @version "0.3.1"
   @source_url "https://github.com/vasilemosanGMAIL/telixir"
 
   def project do
@@ -61,7 +61,7 @@ defmodule Telixir.Test.MixProject do
       sibling(:telixir),
       # Draws the QR code of `mix telixir.login`: pure Elixir (no NIF), and optional, so a
       # project that logs in by phone doesn't need it.
-      {:eqrcode, "~> 0.2.1", optional: true},
+      {:eqrcode, "~> 0.2.1 or ~> 0.3.0", optional: true},
       {:sobelow, "~> 0.18", only: [:dev, :test], runtime: false}
     ]
   end

@@ -101,8 +101,8 @@ defmodule MyAppWeb.ConnectLive do
 end
 ```
 
-- Draw `@qr` with a QR library such as `eqrcode`: `@qr |> EQRCode.encode() |> EQRCode.svg()`. A
-  new code comes about every 30 seconds.
+- Draw `@qr` with a QR library such as `{:eqrcode, "~> 0.3.0"}`:
+  `@qr |> EQRCode.encode() |> EQRCode.svg()`. A new code comes about every 30 seconds.
 - For an account with 2FA, ask for the password and finish with `Telixir.Auth.check_password/3`.
   Don't store it or log it: filter the parameter in `:phoenix, :filter_parameters`.
 - The person scans the code in their Telegram app, under Settings → Devices → Link Desktop

@@ -95,7 +95,7 @@ Conversation with @my_support_bot, oldest first:
    then log it in once:
 
    ```sh
-   MIX_ENV=test mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.2"} in your deps
+   MIX_ENV=test mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.3.0"} in your deps
    MIX_ENV=test mix telixir.login agent --phone    # or by phone number and code
    ```
 
