@@ -15,6 +15,16 @@ here. They're released together, under one version.
 - The `[:telixir, ...]` telemetry events (`Telixir.Telemetry`) are public API: a removed event or
   metadata key is breaking; a new one isn't.
 
+## 0.3.1 — 2026-12-23
+
+### Fixed
+
+- **`telixir_test` works with `eqrcode` 0.3 too.** It took only 0.2, which gives two warnings when it's
+  compiled on Elixir 1.20, and a project that asked for 0.3 couldn't install both. `eqrcode` is
+  optional: it draws the QR code of `mix telixir.login`. *What to do:* to lose the warnings, ask for
+  `{:eqrcode, "~> 0.3.0"}`.
+- The README says which of the four packages to add.
+
 ## 0.3.0 — 2026-12-23
 
 The first version published on Hex. The versions below it were development versions, never

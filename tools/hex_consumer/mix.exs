@@ -10,11 +10,15 @@ defmodule Telixir.HexConsumer.MixProject do
       deps: [
         {:telixir, requirement()},
         {:telixir_test, requirement()}
+        | eqrcode(System.get_env("EQRCODE_VERSION"))
       ]
     ]
   end
 
   def application, do: [extra_applications: [:logger]]
+
+  defp eqrcode(nil), do: []
+  defp eqrcode(version), do: [{:eqrcode, version}]
 
   defp requirement, do: "~> " <> System.fetch_env!("TELIXIR_VERSION")
 end

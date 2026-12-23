@@ -1,7 +1,7 @@
 defmodule Telixir.Test.QR do
   @moduledoc """
   Draws a QR code for a terminal, with EQRCode (an optional dependency of `telixir_test`: pure
-  Elixir; add `{:eqrcode, "~> 0.2"}` to your project to log in by QR code).
+  Elixir; add `{:eqrcode, "~> 0.3.0"}` to your project to log in by QR code).
 
   Two module rows per line with `▀`, in explicit black and white (so dark terminal themes
   don't invert it), inside the 4-module quiet zone scanners need. Uses RGB colours rather

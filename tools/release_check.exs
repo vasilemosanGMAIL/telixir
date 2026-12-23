@@ -31,6 +31,7 @@ defmodule Telixir.ReleaseCheck do
           tag(tag, version) ++
           changelog(tag, version) ++
           install_examples(version) ++
+          pins(version) ++
           markdown(known) ++
           Enum.flat_map(@packages, &site(&1, known)),
         sites
@@ -116,6 +117,15 @@ defmodule Telixir.ReleaseCheck do
           Regex.scan(~r/\{:(telixir\w*),\s*"(~>[^"]*)"/, read(file)),
         found != wanted,
         do: "#{file}: {:#{package}, \"#{found}\"} should be \"#{wanted}\""
+  end
+
+  # A README that says to pin a package names this version.
+  defp pins(version) do
+    for package <- @packages,
+        file = "apps/#{package}/README.md",
+        [_all, found] <- Regex.scan(~r/"== ([^"]+)"/, read(file)),
+        found != version,
+        do: "#{file}: \"== #{found}\" should be \"== #{version}\""
   end
 
   # --- links in the Markdown files, as GitHub shows them -------------------------------------
