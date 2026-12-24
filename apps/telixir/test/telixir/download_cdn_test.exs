@@ -110,6 +110,16 @@ defmodule Telixir.DownloadCdnTest do
                file_requests(files)
     end
 
+    test "a hash of no bytes checks nothing: the part comes from the file DC" do
+      data = :crypto.strong_rand_bytes(1_000)
+      %{client: client, files: files} = setup_dcs(data, listed: 0)
+      empty = %{_: :fileHash, offset: 0, limit: 0, hash: :crypto.hash(:sha256, <<>>)}
+      :ok = FakeTelegram.fail(files.state, :"upload.getCdnFileHashes", [{:answer, [empty]}])
+
+      assert Telixir.download_media(client, document(1_000)) == {:ok, data}
+      assert [%{cdn_supported: true}, %{offset: 0, cdn_supported: false}] = file_requests(files)
+    end
+
     test "a hash range that runs past the part fails it: the part comes from the file DC" do
       # 100 KB ranges: the sixth starts inside the first part and ends in the second, and
       # none starts where the second part does.
@@ -120,6 +130,25 @@ defmodule Telixir.DownloadCdnTest do
 
       assert [%{cdn_supported: true}, %{offset: 0, cdn_supported: false}, %{offset: @part}] =
                file_requests(files)
+    end
+
+    test "with no size known, a CDN can't cut the file short: the file DC sends the last part" do
+      hashed = 128 * 1024
+      data = :crypto.strong_rand_bytes(@part + 2 * hashed)
+      unsized = %{document(byte_size(data)) | size: nil}
+
+      # The first range alone, its hash right: of the first part, then of the second.
+      first_cut = [cdn_answer(data, 0, hashed)]
+      second_cut = [cdn_answer(data, 0, @part), cdn_answer(data, @part, hashed)]
+
+      for answers <- [first_cut, second_cut] do
+        %{client: client, files: files, cdn: cdn} = setup_dcs(data)
+        :ok = FakeTelegram.fail(cdn.state, :"upload.getCdnFile", answers)
+
+        assert Telixir.download_media(client, unsized) == {:ok, data}
+        requests = file_requests(files)
+        assert List.last(requests).cdn_supported == false
+      end
     end
 
     test "a reupload the file DC refuses: FILE_TOKEN_INVALID falls back, others are the error" do
@@ -353,6 +382,11 @@ defmodule Telixir.DownloadCdnTest do
     {:ok, _pid} = start_supervised({Telixir, storage ++ client_opts}, id: name)
     {:ok, _user} = Telixir.login(name, phone: @phone, code: "22222")
     name
+  end
+
+  defp cdn_answer(data, offset, size) do
+    bytes = Cdn.decrypt(%{key: @key, iv: @iv}, offset, binary_part(data, offset, size))
+    {:answer, %{_: :"upload.cdnFile", bytes: bytes}}
   end
 
   defp calls(fake, method) do

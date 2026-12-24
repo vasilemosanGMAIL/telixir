@@ -451,6 +451,15 @@ defmodule Telixir.LoginTest do
       assert Auth.set_password(client, "second", current: "first", timeout: 5_000) == :ok
       assert Auth.remove_password(client, "second", timeout: 5_000) == :ok
       assert FakeTelegram.password(fake.state, @phone) == nil
+
+      # Each new password's salt ends in 32 random bytes of the client's own.
+      salts =
+        for {:"account.updatePasswordSettings", %{new_settings: %{new_algo: %{salt1: salt1}}}} <-
+              FakeTelegram.requests(fake),
+            do: binary_part(salt1, byte_size(salt1), -32)
+
+      assert length(salts) >= 2
+      assert Enum.uniq(salts) == salts
     end
 
     test "an unknown algorithm or unsafe parameters are errors, and nothing is set" do

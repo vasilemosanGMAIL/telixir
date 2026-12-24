@@ -10,9 +10,11 @@ defmodule Telixir.Client.Text.Unparse do
 
   Markdown can't express everything: a quote that doesn't cover whole lines, a quote inside a
   quote, a link inside a link and an expandable quote are written without that entity (an
-  expandable quote as a plain one). HTML expresses all of them.
+  expandable quote as a plain one), and a code block without a language that isn't one word.
+  HTML expresses all of them.
   """
 
+  alias Telixir.Client.Text.Markdown
   alias Telixir.Client.Text.UTF16
 
   @formatting [
@@ -171,7 +173,13 @@ defmodule Telixir.Client.Text.Unparse do
 
   # --- Markdown --------------------------------------------------------------------------------
 
-  defp open(%{type: :pre, language: language}, :markdown), do: ["```", language || "", "\n"]
+  defp open(%{type: :pre, language: language}, :markdown) do
+    # Another user's message can name any language: one that Markdown wouldn't read back as
+    # one (with a newline, say) would end the block and write formatting of its own.
+    named = if language && Markdown.language?(language), do: language, else: ""
+    ["```", named, "\n"]
+  end
+
   defp open(%{type: type}, :markdown) when type in @links, do: "["
   defp open(%{type: :blockquote}, :markdown), do: "> "
   defp open(%{type: type}, :markdown), do: marker(type)

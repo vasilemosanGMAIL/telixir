@@ -5,7 +5,7 @@ defmodule TelixirUmbrella.MixProject do
     [
       apps_path: "apps",
       name: "Telixir",
-      version: "0.3.1",
+      version: "0.3.2",
       source_url: "https://github.com/vasilemosanGMAIL/telixir",
       start_permanent: Mix.env() == :prod,
       deps: deps(),

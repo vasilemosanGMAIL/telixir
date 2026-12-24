@@ -7,6 +7,9 @@ defmodule Telixir.MTProto.Handshake.Cipher do
   alias Telixir.MTProto.Crypto.IGE
   alias Telixir.TL.MTProto
 
+  # SHA1's.
+  @hash_size 20
+
   @typedoc "The temporary AES key and IV."
   @type keys :: {<<_::256>>, <<_::256>>}
 
@@ -48,13 +51,16 @@ defmodule Telixir.MTProto.Handshake.Cipher do
 
   @doc """
   Decrypts what `seal/3` produced and decodes the TL object in it. Fails when the size isn't
-  whole blocks, the padding is 16 bytes or more, or the SHA1 doesn't match.
+  whole blocks or too short for the SHA1, the padding is 16 bytes or more, or the SHA1 doesn't
+  match.
   """
   @spec open(binary(), keys()) :: {:ok, map()} | :error
   # SHA1 is what the MTProto spec prescribes here; it is not our choice of hash.
   # sobelow_skip ["Crypto.WeakHash"]
-  def open(encrypted, {key, iv}) when rem(byte_size(encrypted), 16) == 0 do
-    <<hash::binary-20, data_and_padding::binary>> = IGE.decrypt(encrypted, key, iv)
+  # The answer comes before any key exists, so anyone on the path can send one of any size.
+  def open(encrypted, {key, iv})
+      when rem(byte_size(encrypted), 16) == 0 and byte_size(encrypted) > @hash_size do
+    <<hash::binary-size(@hash_size), data_and_padding::binary>> = IGE.decrypt(encrypted, key, iv)
 
     with {:ok, object, padding} <- MTProto.decode_prefix(data_and_padding),
          true <- byte_size(padding) < 16,

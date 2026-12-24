@@ -49,6 +49,18 @@ defmodule Telixir.Client.SealedTest do
     assert Sealed.open(sealed, key, "migration-test") == {:ok, term}
   end
 
+  test "an old module's name that's only text changes nothing" do
+    key = :crypto.strong_rand_bytes(32)
+    term = %{%Peer{type: :user, id: 7, access_hash: 1} | usernames: ["Elixir.TG.Storage.Peer"]}
+
+    sealed =
+      term
+      |> Sealed.seal(key, "migration-test")
+      |> IO.iodata_to_binary()
+
+    assert Sealed.open(sealed, key, "migration-test") == {:ok, term}
+  end
+
   test "legacy data still requires the original key and authenticated context" do
     key = :crypto.strong_rand_bytes(32)
     legacy = Map.put(%Data{dc: 2}, :__struct__, :"Elixir.TG.Storage.Data")

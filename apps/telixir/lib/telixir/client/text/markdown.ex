@@ -197,7 +197,21 @@ defmodule Telixir.Client.Text.Markdown do
     end
   end
 
-  defp language?(text),
+  @doc """
+  Whether `text` can be the language of a code block: what follows the opening fence on its
+  line, up to 64 bytes without spaces. Anything else there is part of the code.
+
+  ## Examples
+
+      iex> Telixir.Client.Text.Markdown.language?("c++")
+      true
+
+      iex> Telixir.Client.Text.Markdown.language?("a\\nb")
+      false
+
+  """
+  @spec language?(String.t()) :: boolean()
+  def language?(text),
     do: byte_size(text) <= 64 and String.match?(text, ~r/\A[\w+#.\-]*\z/u)
 
   defp code(rest, state), do: literal(rest, state, "`")

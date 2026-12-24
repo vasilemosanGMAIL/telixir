@@ -235,8 +235,13 @@ defmodule Telixir.MTProto.Session.Inbox do
   defp state_info(data, req_msg_id, ids),
     do: {:send, Service.state_info(req_msg_id, Seen.statuses(data.seen, ids))}
 
-  defp inner(data, %{msg_id: msg_id, body: body}, effects),
-    do: dispatch(Service.classify(body), msg_id, data, effects)
+  # A container holds no other container (spec), so unpacking them always ends.
+  defp inner(data, %{msg_id: msg_id, body: body}, effects) do
+    case Service.classify(body) do
+      {:container, _messages} -> {data, effects}
+      kind -> dispatch(kind, msg_id, data, effects)
+    end
+  end
 
   defp reply_to(data, msg_id, reply, effects) do
     case Data.take(data, msg_id) do

@@ -15,6 +15,29 @@ here. They're released together, under one version.
 - The `[:telixir, ...]` telemetry events (`Telixir.Telemetry`) are public API: a removed event or
   metadata key is breaking; a new one isn't.
 
+## 0.3.2 — 2026-12-24
+
+### Security
+
+- **A forged answer during the key exchange can't crash the connection any more.** Before a key exists
+  nothing is authenticated, so anyone on the network path could send an encrypted answer too short to
+  hold its hash. It crashed the connection's process, and enough of them in a row the account's
+  supervisor. Now it's refused, like any other bad answer. No key or message was exposed.
+- **Compressed data that unpacks to itself is refused.** Decoding it would never have ended. Only
+  Telegram's own servers could have sent it.
+- **A CDN can't cut short a file whose size isn't known** (some photo sizes). Its parts were checked
+  against Telegram's hashes, but not that the last one was there; now that one comes from the file's own
+  DC.
+- **`Telixir.Text.to_markdown/1` writes a code block's language only if it's one word.** Another user's
+  message could name one that ended the block and added links or formatting to the Markdown.
+- `Telixir.add_contacts/2` no longer quotes a bad contact in its error: it could hold a phone number.
+
+### Changed
+
+- **Less CPU for accounts with many updates or many peers.** Picking the users and chats each update
+  of a batch names takes 30 to 40% less time. Opening a saved cache of 10,000 peers or more takes
+  about 30% less; `Telixir.Storage.File` does that on every save of changed peers.
+
 ## 0.3.1 — 2026-12-23
 
 ### Fixed

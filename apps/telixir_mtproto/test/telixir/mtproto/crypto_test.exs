@@ -281,6 +281,21 @@ defmodule Telixir.MTProto.CryptoTest do
       assert {:ok, %{srp_id: ^srp_id}} = SRP.proof(params, password)
     end
 
+    test "refuses a B that looks safe but leaves an unsafe base for the shared secret" do
+      [[password, salt1, salt2, <<g::32>>, p, _srp_b, <<srp_id::64>> | _rest] | _more] =
+        Vectors.read("srp")
+
+      prime = :binary.decode_unsigned(p)
+      <<x::256>> = SRP.password_hash(password, salt1, salt2)
+      <<k::256>> = :crypto.hash(:sha256, <<prime::2048, g::2048>>)
+      # B = k * v + 1, so B - k * v is 1, and so is the secret, whatever our a is.
+      b = Integer.mod(k * DH.power(g, x, prime) + 1, prime)
+      assert DH.check_public(b, prime) == :ok
+
+      params = %{salt1: salt1, salt2: salt2, g: g, p: p, srp_b: <<b::2048>>, srp_id: srp_id}
+      assert SRP.proof(params, password) == {:error, :public_value}
+    end
+
     test "a new password's parameters are checked before its verifier is made" do
       [[password, salt1, salt2, <<g::32>>, p | _rest] | _more] = Vectors.read("srp")
 
@@ -304,6 +319,8 @@ defmodule Telixir.MTProto.CryptoTest do
       assert DH.check_params(9, DH.known_prime()) == {:error, :generator}
       refute DH.safe_prime?(1)
       refute DH.safe_prime?(9)
+      # A prime p whose (p - 1) / 2 isn't one.
+      refute DH.safe_prime?(13)
       assert DH.safe_prime?(23)
     end
 
@@ -311,8 +328,20 @@ defmodule Telixir.MTProto.CryptoTest do
       assert DH.check_params(2, DH.known_prime()) == {:error, :generator}
       assert DH.check_params(4, DH.known_prime()) == :ok
 
-      for g <- [5, 6, 7] do
-        assert DH.check_params(g, DH.known_prime()) in [:ok, {:error, :generator}]
+      # p mod n for which g is allowed. The rule is checked before the prime itself, so any
+      # 2048-bit number that isn't a safe prime shows it.
+      for {g, n, allowed} <- [
+            {2, 8, [7]},
+            {3, 3, [2]},
+            {5, 5, [1, 4]},
+            {6, 24, [19, 23]},
+            {7, 7, [3, 5, 6]}
+          ],
+          rest <- 0..(n - 1) do
+        base = Integer.pow(2, 2047)
+        number = base + Integer.mod(rest - base, n)
+        expected = if rest in allowed, do: :not_safe_prime, else: :generator
+        assert DH.check_params(g, number) == {:error, expected}, "g = #{g}, p mod #{n} = #{rest}"
       end
     end
 

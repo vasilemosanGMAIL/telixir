@@ -218,7 +218,10 @@ defmodule Telixir.ClientTest do
         )
 
       assert {:mtproxy, ~c"p", 443, <<0xDD, _rest::binary-16>>} = config.proxy
-      refute inspect(config) =~ "abab"
+      # Decoded, the secret's bytes would show as numbers.
+      shown = inspect(config, limit: :infinity)
+      refute shown =~ "171, 171"
+      refute shown =~ "mtproxy"
 
       # An ee secret in every form a link or a program may give it.
       raw = <<0xEE, 0xFB::128, "example.com">>

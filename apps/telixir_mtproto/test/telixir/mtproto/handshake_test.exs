@@ -2,10 +2,13 @@ defmodule Telixir.MTProto.HandshakeTest do
   use ExUnit.Case, async: true
 
   alias Telixir.MTProto.AuthKey
+  alias Telixir.MTProto.Crypto.DH
+  alias Telixir.MTProto.Crypto.IGE
   alias Telixir.MTProto.Crypto.RSA
   alias Telixir.MTProto.Error
   alias Telixir.MTProto.FakeServer
   alias Telixir.MTProto.Handshake
+  alias Telixir.MTProto.Handshake.Cipher
   alias Telixir.MTProto.Handshake.Connection
   alias Telixir.MTProto.PlainMessage
   alias Telixir.MTProto.Transport.Intermediate
@@ -106,11 +109,63 @@ defmodule Telixir.MTProto.HandshakeTest do
       assert error(Handshake.handle(state, encode(misaligned))) == :answer_hash_mismatch
     end
 
+    test "an encrypted answer too short to hold its hash" do
+      {state, answer} = exchange_until(1)
+
+      for size <- [0, 16, 32] do
+        short = %{answer | encrypted_answer: :binary.copy(<<7>>, size)}
+        assert error(Handshake.handle(state, encode(short))) == :answer_hash_mismatch
+      end
+    end
+
     test "DH answers with other nonces" do
       {state, answer} = exchange_until(1)
 
       assert error(Handshake.handle(state, encode(%{answer | server_nonce: <<0::128>>}))) ==
                :nonce_mismatch
+    end
+
+    test "nonces that differ inside the encrypted answer" do
+      {state, answer} = exchange_until(1)
+
+      for field <- [:nonce, :server_nonce] do
+        changed = reseal(state, answer, &%{&1 | field => <<0::128>>})
+        assert error(Handshake.handle(state, encode(changed))) == :nonce_mismatch
+      end
+    end
+
+    test "an encrypted answer with a whole block of padding or more" do
+      {state, answer} = exchange_until(1)
+      {key, iv} = state.tmp
+      padded = IGE.decrypt(answer.encrypted_answer, key, iv) <> <<0::128>>
+      long = %{answer | encrypted_answer: IGE.encrypt(padded, key, iv)}
+      assert error(Handshake.handle(state, encode(long))) == :answer_hash_mismatch
+    end
+
+    test "unsafe DH numbers, though the server encrypted them itself" do
+      {state, answer} = exchange_until(1)
+      prime = :binary.encode_unsigned(DH.known_prime())
+      almost = :binary.encode_unsigned(DH.known_prime() - 1)
+
+      for {changes, check} <- [
+            {%{g: 2}, :generator},
+            {%{dh_prime: <<23>>}, :prime_size},
+            {%{g: 4, dh_prime: :binary.copy(<<255>>, 256)}, :not_safe_prime},
+            {%{g_a: <<1>>}, :public_value},
+            {%{g_a: almost}, :public_value},
+            {%{g_a: prime}, :public_value}
+          ] do
+        changed = reseal(state, answer, &Map.merge(&1, changes))
+        assert error(Handshake.handle(state, encode(changed))) == {:bad_dh, check}
+      end
+    end
+
+    test "a dh_gen_retry or dh_gen_fail with the wrong hash" do
+      for {outcome, field} <- [retry: :new_nonce_hash2, fail: :new_nonce_hash3] do
+        {state, answer} = exchange_until(2, outcome)
+        bad_hash = %{answer | field => <<0::128>>}
+        assert error(Handshake.handle(state, encode(bad_hash))) == :new_nonce_hash_mismatch
+      end
     end
 
     test "a dh_gen_ok with the wrong hash or nonces" do
@@ -206,10 +261,23 @@ defmodule Telixir.MTProto.HandshakeTest do
     FakeServer.unpad(encrypted, rsa).dc
   end
 
+  # The answer with its encrypted object changed, sealed again as the server would.
+  defp reseal(state, answer, change) do
+    {:ok, inner} = Cipher.open(answer.encrypted_answer, state.tmp)
+
+    sealed =
+      inner
+      |> change.()
+      |> MTProto.encode()
+      |> Cipher.seal(state.tmp, &:crypto.strong_rand_bytes/1)
+
+    %{answer | encrypted_answer: sealed}
+  end
+
   # Runs the exchange until the server's `count`-th answer after resPQ
   # (1: server_DH_params_ok, 2: dh_gen_*), then returns the client state and that answer.
-  defp exchange_until(count) do
-    server = FakeServer.new()
+  defp exchange_until(count, outcome \\ :ok) do
+    server = FakeServer.new(outcome)
     {state, body} = Handshake.start(dc: 2, rsa_keys: [server.rsa.public])
     {next_server, res_pq} = FakeServer.answer(server, body)
     {:send, next_state, request} = Handshake.handle(state, res_pq)

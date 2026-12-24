@@ -13,6 +13,10 @@ defmodule Telixir.TL.Codec do
   alias Telixir.TL.Binary
 
   @gzip_packed 0x3072CFA1
+  # The process dictionary key of how many gzip_packed objects are being decoded, one in
+  # another, and the most allowed. Telegram has no use for even two.
+  @gzip_depth {__MODULE__, :gzip_depth}
+  @max_gzip_depth 4
 
   @typedoc "A module generated with `use Telixir.TL.Schema`."
   @type schema :: module()
@@ -90,18 +94,28 @@ defmodule Telixir.TL.Codec do
   @doc """
   Decodes a `gzip_packed` object with `decoder`, which must consume the whole inflated payload.
   Returns `{value, rest}` where `rest` follows the packed object.
+
+  Past 4 of them, one in another, it raises `Telixir.TL.DecodeError`: a payload can unpack to
+  itself, and decoding it would never end.
   """
   @spec gunzip_object(binary(), (binary() -> {term(), binary()})) :: {term(), binary()}
   def gunzip_object(<<@gzip_packed::little-32, rest::binary>>, decoder) do
     {packed, tail} = Binary.decode_string!(rest)
+    depth = Process.get(@gzip_depth, 0)
+    if depth >= @max_gzip_depth, do: Binary.malformed!()
+    Process.put(@gzip_depth, depth + 1)
 
-    value =
-      packed
-      |> Binary.gunzip!()
-      |> decoder.()
-      |> exact!()
+    try do
+      value =
+        packed
+        |> Binary.gunzip!()
+        |> decoder.()
+        |> exact!()
 
-    {value, tail}
+      {value, tail}
+    after
+      Process.put(@gzip_depth, depth)
+    end
   end
 
   @doc false
