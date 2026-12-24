@@ -154,8 +154,16 @@ defmodule Telixir.Client.Download.Parts do
 
   defp fetch(job, offset) do
     case Cdn.fetch(job, offset, @part) do
-      {:fallback, error} -> fall_back(job, offset, error)
-      fetched -> fetched
+      {:fallback, error} ->
+        fall_back(job, offset, error)
+
+      # A short part ends a file of unknown size. The hashes say the bytes are right, not that
+      # none are missing, and a CDN isn't trusted with that: the file's DC sends the last part.
+      {:ok, bytes} when job.source.size == nil and byte_size(bytes) < @part ->
+        fetch_file(job, offset, false)
+
+      fetched ->
+        fetched
     end
   end
 

@@ -61,9 +61,10 @@ defmodule Telixir.Client.Contacts do
     }
   end
 
-  defp input_contact!({other, _index}) do
+  defp input_contact!({_other, index}) do
     raise ArgumentError,
-          "a contact is a %Telixir.Contact{} with a phone and a first name, got: #{inspect(other)}"
+          "a contact is a %Telixir.Contact{} with a phone and a first name: number #{index + 1} " <>
+            "isn't (its value isn't shown, it may hold a phone number)"
   end
 
   # In the order asked: the user each phone belongs to, or nil for one not on Telegram.

@@ -161,9 +161,13 @@ defmodule Telixir.MTProto.Service do
 
   defp result(bytes), do: {:ok, bytes}
 
+  # gzip in gzip saves nothing and isn't sent; a payload that unpacks to itself would never end.
   defp unzip(body) do
     with {:ok, %{packed_data: packed}} <- MTProto.decode(body) do
-      {:ok, Binary.gunzip!(packed)}
+      case Binary.gunzip!(packed) do
+        <<@gzip_packed::little-32, _rest::binary>> -> Binary.malformed!()
+        inflated -> {:ok, inflated}
+      end
     end
   rescue
     error in Telixir.TL.DecodeError -> {:error, error}

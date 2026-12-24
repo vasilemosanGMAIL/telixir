@@ -83,6 +83,7 @@ defmodule Telixir.MTProto.MessageTest do
       for {length, after_header, reason} <- [
             {6, 32, :bad_length},
             {64, 32, :bad_length},
+            {24, 32, :bad_padding},
             {28, 32, :bad_padding},
             {4, 1040, :bad_padding}
           ] do
@@ -119,6 +120,18 @@ defmodule Telixir.MTProto.MessageTest do
 
       assert {:invalid, %Telixir.TL.DecodeError{}} =
                Service.classify(<<0x347773C5::little-32, 1>>)
+    end
+
+    test "gzip in gzip is refused: unpacking always ends" do
+      pong = <<0x347773C5::little-32, 1::little-64, 2::little-64>>
+      once = FakeDC.gzip(pong)
+      twice = FakeDC.gzip(once)
+
+      assert {:service, %{_: :pong}} = Service.classify(once)
+      assert {:invalid, %Telixir.TL.DecodeError{reason: :malformed}} = Service.classify(twice)
+
+      assert {:rpc_result, 9, {:invalid, %Telixir.TL.DecodeError{reason: :malformed}}} =
+               Service.classify(<<0xF35C6D01::little-32, 9::little-64, twice::binary>>)
     end
 
     test "rpc results: raw bytes, gzip, errors and broken payloads" do
@@ -264,6 +277,34 @@ defmodule Telixir.MTProto.MessageTest do
       again = %{message(next, container([inner]), 2) | msg_id: 1_005}
       assert {resent, []} = Inbox.handle(next, again)
       assert resent.acks == [77, 77]
+    end
+
+    test "a message of another session, or with an id that isn't a server's, does nothing",
+         %{data: data} do
+      {tracked, _from} = track(data, 8)
+      answer = message(tracked, rpc_result(8, "abcd"), 1)
+      assert {_answered, [{:reply, _to, _reply}]} = Inbox.handle(tracked, answer)
+
+      other = :crypto.strong_rand_bytes(8)
+      assert Inbox.handle(tracked, %{answer | session_id: other}) == {tracked, []}
+
+      for id <- [1_000, 1_002] do
+        assert Inbox.handle(tracked, %{answer | msg_id: id}) == {tracked, []}
+      end
+    end
+
+    test "a container in a container is dropped, what's next to it isn't", %{data: data} do
+      update = FakeDC.encode(%{_: :updatesTooLong})
+      nested = container([%{msg_id: 77, seq_no: 1, body: update}])
+
+      body =
+        container([
+          %{msg_id: 81, seq_no: 0, body: FakeDC.gzip(nested)},
+          %{msg_id: 85, seq_no: 1, body: update}
+        ])
+
+      assert {next, [{:update, ^update}]} = Inbox.handle(data, message(data, body, 2))
+      assert next.acks == [85]
     end
 
     test "msgs_state_req: one state per message asked about", %{data: data} do

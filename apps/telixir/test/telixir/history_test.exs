@@ -35,7 +35,10 @@ defmodule Telixir.HistoryTest do
     test "a misspelled field, a missing one, a struct for a peer: ArgumentError, nothing sent" do
       %{client: client, fake: fake} = setup_client([])
       {:ok, ana} = Telixir.get_chat(client, "@ana")
-      sent = length(FakeTelegram.calls(fake.state))
+      # By method: the client asks for updates.getState on its own, at any moment after login.
+      assert {calls(fake, :"contacts.resolveUsername"), calls(fake, :"messages.getHistory")} ==
+               {1, 0}
+
       request = history(@ana_input)
       {_limit, rest} = Map.pop(request, :limit)
       misspelled = Map.put(rest, :limt, 5)
@@ -58,7 +61,9 @@ defmodule Telixir.HistoryTest do
                      Telixir.invoke(client, with_struct)
                    end
 
-      assert length(FakeTelegram.calls(fake.state)) == sent
+      assert {calls(fake, :"contacts.resolveUsername"), calls(fake, :"messages.getHistory")} ==
+               {1, 0}
+
       assert {:ok, %{messages: [_one | _more]}} = Telixir.invoke(client, history(@ana_input))
     end
   end

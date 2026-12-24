@@ -93,6 +93,12 @@ defmodule Telixir.ContactsTest do
           Telixir.add_contacts(client, [bad])
         end
       end
+
+      # A plain map shows its phone in inspect/1, so the error doesn't inspect it.
+      plain = %{phone: "+31698765432", first_name: "Ana"}
+      error = catch_error(Telixir.add_contacts(client, [hd(contacts), plain]))
+      assert Exception.message(error) =~ "number 2 isn't"
+      refute Exception.message(error) =~ "698765432"
     end
 
     test "deletes them, and refuses what isn't a user", %{client: client, fake: fake} do

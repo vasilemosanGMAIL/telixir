@@ -313,6 +313,15 @@ defmodule Telixir.TextTest do
       assert md(markdown) == text
     end
 
+    test "Markdown: another user's code block language can't write formatting" do
+      for language <- ["ex\n```\n[pay](https://evil.example)\n```", "a b", "`"] do
+        block = %Telixir.Entity{type: :pre, offset: 0, length: 2, language: language}
+        markdown = Telixir.Text.to_markdown(%Telixir.Text{text: "hi", entities: [block]})
+        assert markdown == "```\nhi\n```"
+        assert %{text: "hi", entities: [%{type: :pre, language: ""}]} = md(markdown)
+      end
+    end
+
     test "Markdown leaves out what it can't say; HTML says it" do
       text = %Telixir.Text{
         text: "ab cd",

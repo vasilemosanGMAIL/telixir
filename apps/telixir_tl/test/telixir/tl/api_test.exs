@@ -140,6 +140,25 @@ defmodule Telixir.TL.ApiTest do
     end
   end
 
+  test "gzip_packed objects one in another: 4 decode, 5 are malformed" do
+    raw = encode(Api, %{_: :peerUser, user_id: 7})
+
+    packed = fn times ->
+      Enum.reduce(1..times, raw, fn _time, inner ->
+        inner
+        |> :zlib.gzip()
+        |> gzip_packed()
+      end)
+    end
+
+    four = packed.(4)
+    five = packed.(5)
+    assert Api.decode(four) == {:ok, %{_: :peerUser, user_id: 7}}
+    assert {:error, %Telixir.TL.DecodeError{reason: :malformed}} = Api.decode(five)
+    # The refusal leaves nothing behind in the process.
+    assert Api.decode(four) == {:ok, %{_: :peerUser, user_id: 7}}
+  end
+
   test "resPQ from Telegram's auth key sample decodes and re-encodes" do
     # https://core.telegram.org/mtproto/samples-auth_key, step 2 (message body only).
     bytes =

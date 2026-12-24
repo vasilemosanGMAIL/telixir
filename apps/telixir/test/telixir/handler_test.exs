@@ -383,14 +383,16 @@ defmodule Telixir.HandlerTest do
         capture_log(fn ->
           deliver(other, [new(13, "lost"), new(14, "kept")])
           assert_receive {:throw_init, 14}
+
+          # Another chat, so another process: it can fail after 14 is done.
+          assert_receive {:telemetry, [:telixir, :handler, :exception], _measurements,
+                          %{kind: :throw, error: :throw, callback: :init_chat, chat: 13}}
+
           refute_receive {:throw_init, 13}, 100
         end)
 
       assert init_log =~ "a chat couldn't start (throw in init_chat/2)"
       refute init_log =~ "secret_state"
-
-      assert_received {:telemetry, [:telixir, :handler, :exception], _measurements,
-                       %{kind: :throw, error: :throw, callback: :init_chat, chat: 13}}
     end
 
     test "crash_details: the exception's message in the log and the telemetry" do
@@ -544,14 +546,16 @@ defmodule Telixir.HandlerTest do
         capture_log(fn ->
           deliver(client, [new(13, "lost"), new(14, "kept")])
           assert_receive {:bad_init, 14}
+
+          # Another chat, so another process: it can fail after 14 is done.
+          assert_receive {:telemetry, [:telixir, :handler, :exception], _measurements,
+                          %{handler: BadInit, chat: 13, callback: :init_chat, update: nil}}
+
           refute_receive {:bad_init, 13}, 100
         end)
 
       assert log =~ "a chat couldn't start (RuntimeError in init_chat/2)"
       refute log =~ "no state for 13"
-
-      assert_received {:telemetry, [:telixir, :handler, :exception], _measurements,
-                       %{handler: BadInit, chat: 13, callback: :init_chat, update: nil}}
 
       send(handler, :unrelated)
       assert Process.alive?(handler)
