@@ -78,7 +78,7 @@ Temporary keys (perfect forward secrecy), and the WebSocket and HTTP transports.
 ## Stability
 
 The modules of this package are internals of Telixir: they can change in any release, a patch version
-included. If you depend on them directly, pin the exact version (`"== 0.3.1"`). It's released together
+included. If you depend on them directly, pin the exact version (`"== 0.3.2"`). It's released together
 with the other Telixir packages, under one version. Changes are in the
 [changelog](https://github.com/vasilemosanGMAIL/telixir/blob/main/CHANGELOG.md), and benchmarks in the
 [repository](https://github.com/vasilemosanGMAIL/telixir/tree/main/bench).
