@@ -23,6 +23,18 @@ here. They're released together, under one version.
 - **A telemetry event for pacing in `telixir_test`**: `[:telixir_test, :pace, :stop]`, with the time a
   helper waited for its turn to send. With the request and flood wait events there were, it shows
   where a live suite's time goes. See `Telixir.Test.Telemetry`.
+- **A time profile at the end of a live run**: add the formatter `Telixir.Test.TimeProfile` to ExUnit's
+  to see how much went to pacing, flood waits, requests, and the bot and the tests themselves, and
+  which tests were the slowest.
+- **`Telixir.Test.Case` can check that the bot is up before the first test**:
+  `ready: {"/help", ~r/Commands/, timeout: 60_000}`. A bot that doesn't answer costs one wait per run,
+  not one per test, and the failure says so.
+
+### Changed
+
+- **`Telixir.Test.Case` asks Telegram whether the account is still logged in**, once per module. Before,
+  it only read the saved session, so one ended from another device showed up as some other error.
+  Now the error says the session ended and how to log in again.
 
 ### Fixed
 
