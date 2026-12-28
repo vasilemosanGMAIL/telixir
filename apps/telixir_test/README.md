@@ -100,7 +100,8 @@ Conversation with @my_support_bot, oldest first:
    ```
 
    `MIX_ENV=test` because the dependency is `only: :test`: in the dev environment, Mix doesn't know
-   the task. In PowerShell, run `$env:MIX_ENV = "test"` first.
+   the task. In PowerShell, run `$env:MIX_ENV = "test"` first. If your dependency is `only: :dev`,
+   put the config in `config/dev.exs` and use `MIX_ENV=dev`.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in
@@ -109,6 +110,27 @@ Conversation with @my_support_bot, oldest first:
    ```sh
    mix test --only telegram_e2e
    ```
+
+## Where the time goes
+
+Sends to one chat are spaced (`:pace`, 500 ms by default), and in a long suite that can be most of
+the run. Each paced send emits a `:telemetry` event with the time it waited:
+
+```elixir
+# test/test_helper.exs
+:telemetry.attach(
+  "pacing",
+  [:telixir_test, :pace, :stop],
+  fn _event, %{duration: duration}, %{account: account}, _config ->
+    ms = System.convert_time_unit(duration, :native, :millisecond)
+    IO.puts("#{account} waited #{ms} ms to send")
+  end,
+  nil
+)
+```
+
+`Telixir.Test.Telemetry` describes it. Requests and flood waits have events too: see
+`Telixir.Telemetry`.
 
 ## Reports in CI
 

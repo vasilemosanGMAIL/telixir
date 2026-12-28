@@ -34,7 +34,8 @@ defmodule Telixir.Test do
            config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
 
        and `MIX_ENV=test mix telixir.login agent` (by QR code, with the optional `:eqrcode`
-       dependency, or `--phone`).
+       dependency, or `--phone`). With the package in another environment, use that one:
+       `config/dev.exs` and `MIX_ENV=dev`.
     5. **Exclude the suite from plain `mix test`** in `test/test_helper.exs`,
        `ExUnit.start(exclude: [:telegram_e2e])`, and run it with
        `mix test --only telegram_e2e` yourself before a release. Not in CI: the session is a
@@ -75,6 +76,7 @@ defmodule Telixir.Test do
     * `Telixir.Test.Fake` - an offline fake Telegram, for unit tests of a bot's handlers in CI,
       with no account and no network
     * `Telixir.Test.Account` - accounts, credentials and session files
+    * `Telixir.Test.Telemetry` - the time spent on pacing, as a `:telemetry` event
     * `Telixir.Test.Cleanup` - deletes what a test sent and read (`cleanup: true`)
     * `mix telixir.login` - logs an account in once
 

@@ -33,6 +33,8 @@ defmodule Telixir.Test.Account do
       from your secret store (CI secrets, a password manager)
   """
 
+  alias Telixir.Test.Login.Command
+
   @from_my_telegram ": your app's api_id and api_hash are on my.telegram.org, under " <>
                       "\"API development tools\" (see Telixir.Test.Account)"
 
@@ -119,12 +121,12 @@ defmodule Telixir.Test.Account do
         {:error,
          "can't read the session file #{path}: it was saved with another TG_SESSION_KEY, " <>
            "or it's damaged. Set the key it was saved with, or delete the file and log in " <>
-           "again with `MIX_ENV=test mix telixir.login #{account}`"}
+           "again with `#{Command.text(account)}`"}
 
       {:error, :invalid_data} ->
         {:error,
          "can't read the session file #{path}: it's from another version of the library. " <>
-           "Delete it and log in again with `MIX_ENV=test mix telixir.login #{account}`"}
+           "Delete it and log in again with `#{Command.text(account)}`"}
 
       {:error, reason} ->
         {:error, "can't read the session file #{path} (#{inspect(reason)})"}

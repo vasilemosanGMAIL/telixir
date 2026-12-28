@@ -14,6 +14,7 @@ defmodule Telixir.Test.Case.Setup do
   alias Telixir.Test.Chat
   alias Telixir.Test.Cleanup
   alias Telixir.Test.Fake
+  alias Telixir.Test.Login.Command
   alias Telixir.Test.Transcript.Text
 
   @doc "Checks the case's `:async` when the module compiles: only a fake runs in parallel."
@@ -42,7 +43,7 @@ defmodule Telixir.Test.Case.Setup do
     unless Telixir.authorized?(name),
       do:
         fail(
-          "account #{inspect(account)} isn't logged in; run `MIX_ENV=test mix telixir.login #{account}`",
+          "account #{inspect(account)} isn't logged in; run `#{Command.text(account)}`",
           opts
         )
 

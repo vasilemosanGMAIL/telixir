@@ -12,8 +12,23 @@ here. They're released together, under one version.
   `Telixir.Client.*` and `Telixir.MTProto.*` modules are internal and can change in any release.
 - A new Telegram API layer (`Telixir.TL.Api.layer/0`) is at least a minor version: Telegram renames
   and changes fields between layers, and raw `Telixir.invoke/3` requests follow them.
-- The `[:telixir, ...]` telemetry events (`Telixir.Telemetry`) are public API: a removed event or
-  metadata key is breaking; a new one isn't.
+- The `[:telixir, ...]` and `[:telixir_test, ...]` telemetry events (`Telixir.Telemetry`,
+  `Telixir.Test.Telemetry`) are public API: a removed event or metadata key is breaking; a new one
+  isn't.
+
+## Unreleased
+
+### Added
+
+- **A telemetry event for pacing in `telixir_test`**: `[:telixir_test, :pace, :stop]`, with the time a
+  helper waited for its turn to send. With the request and flood wait events there were, it shows
+  where a live suite's time goes. See `Telixir.Test.Telemetry`.
+
+### Fixed
+
+- **`telixir_test`'s errors give a login command that works in your environment.** They always said
+  `MIX_ENV=test mix telixir.login ...`, which fails when the package is only in `:dev`. Now they name
+  the environment that's running.
 
 ## 0.3.2 — 2026-12-24
 
