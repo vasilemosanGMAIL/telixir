@@ -33,7 +33,9 @@ defmodule Telixir.Test.TimeProfile.ReportTest do
       {:request, s(7), s(9)}
     ]
 
-    assert Report.text([{0, s(10)}], entries, spans) == """
+    plain = Report.text([{0, s(10)}], entries, spans, false)
+
+    assert plain == """
 
            Time profile of 1 live test: 10.0 s
              pacing                    5.0 s  50%  (2 sends)
@@ -45,6 +47,14 @@ defmodule Telixir.Test.TimeProfile.ReportTest do
                 8.0 s  (5.0 s + 1.0 s)  A test one
                 2.0 s  (0.0 s + 0.0 s)  A (module setup)\
            """
+
+    # The same text in color: one color for each kind, faint for what took no time.
+    colored = Report.text([{0, s(10)}], entries, spans, true)
+    assert String.replace(colored, ~r/\e\[\d+m/, "") == plain
+    assert colored =~ ~r/\e\[33m  pacing +5.0 s  50%\e\[0m/
+    assert colored =~ ~r/\e\[31m  FLOOD_WAIT /
+    assert colored =~ "(\e[33m5.0 s\e[0m + \e[31m1.0 s\e[0m)  A test one"
+    assert colored =~ "(\e[2m0.0 s\e[0m + \e[2m0.0 s\e[0m)  A (module setup)"
   end
 
   defp s(seconds), do: System.convert_time_unit(seconds, :second, :native)

@@ -11,27 +11,48 @@ defmodule Telixir.Test.TimeProfile.Report do
   @type entry :: {:setup | :test, label :: String.t(), from :: integer(), to :: integer()}
   @type span :: {:pace | :flood | :request, from :: integer(), to :: integer()}
 
-  @doc "The report of the live modules' windows, their tests and setups, and the spans seen."
-  @spec text([window(), ...], [entry()], [span()]) :: String.t()
-  def text(modules, entries, spans) do
+  # A kind has one color in the whole report. Only ANSI's named colors: they follow the
+  # terminal's theme. Nothing is said by color alone.
+  @colors %{pace: :yellow, flood: :red, request: :cyan, rest: :green}
+
+  @rows [
+    {:pace, "pacing", "send"},
+    {:flood, "FLOOD_WAIT", "wait"},
+    {:request, "requests to Telegram", "request"},
+    {:rest, "the bot and the tests", nil}
+  ]
+
+  @doc """
+  The report of the live modules' windows, their tests and setups, and the spans seen; with
+  ANSI colors when `color?`.
+  """
+  @spec text([window(), ...], [entry()], [span()], boolean()) :: String.t()
+  def text(modules, entries, spans, color?) do
     parts = Enum.map(modules, &parts(&1, spans))
     count = Enum.count(entries, &(elem(&1, 0) == :test))
     total = sum(parts, :total)
-    row = &row(&1, sum(parts, &2), total, &3)
+    title = "Time profile of #{count} live #{plural(count, "test")}: #{seconds(total)}"
 
-    Enum.join(
-      [
-        "\nTime profile of #{count} live #{plural(count, "test")}: #{seconds(total)}",
-        row.("pacing", :pace, count(modules, spans, :pace, "send")),
-        row.("FLOOD_WAIT", :flood, count(modules, spans, :flood, "wait")),
-        row.("requests to Telegram", :request, count(modules, spans, :request, "request")),
-        row.("the bot and the tests", :rest, ""),
-        "\nThe slowest, with their pacing and FLOOD_WAIT:"
-        | slowest(entries, spans)
-      ],
-      "\n"
-    )
+    lines =
+      [["\n", paint(title, :bright, color?)]] ++
+        rows(parts, total, {modules, spans}, color?) ++ slowest(entries, spans, color?)
+
+    lines
+    |> Enum.intersperse("\n")
+    |> IO.iodata_to_binary()
   end
+
+  defp rows(parts, total, {modules, spans}, color?) do
+    for {kind, name, noun} <- @rows do
+      time = sum(parts, kind)
+      text = row(name, time, total)
+      [paint(text, style(kind, time), color?), count(modules, spans, kind, noun, color?)]
+    end
+  end
+
+  # What took no time doesn't stand out.
+  defp style(_kind, 0), do: :faint
+  defp style(kind, _time), do: Map.fetch!(@colors, kind)
 
   @doc "How long `window` is, and how much of it went to each kind of span and to the rest."
   @spec parts(window(), [span()]) :: %{
@@ -70,30 +91,52 @@ defmodule Telixir.Test.TimeProfile.Report do
   defp add({_start, stop}, {length, reached}) when stop <= reached, do: {length, reached}
   defp add({start, stop}, {length, reached}), do: {length + stop - max(start, reached), stop}
 
-  defp count(modules, spans, kind, noun) do
+  defp count(_modules, _spans, _kind, nil, _color?), do: []
+
+  defp count(modules, spans, kind, noun, color?) do
     count =
       Enum.count(spans, fn {of, start, _stop} ->
         of == kind and Enum.any?(modules, fn {from, to} -> start >= from and start <= to end)
       end)
 
-    "  (#{count} #{plural(count, noun)})"
+    paint("  (#{count} #{plural(count, noun)})", :faint, color?)
   end
 
-  defp slowest(entries, spans) do
-    entries
-    |> Enum.sort_by(fn {_kind, _label, from, to} -> from - to end)
-    |> Enum.take(@slowest)
-    |> Enum.map(fn {_kind, label, from, to} ->
-      parts = parts({from, to}, spans)
-      time = column(parts.total)
-      "#{time}  (#{seconds(parts.pace)} + #{seconds(parts.flood)})  #{label}"
-    end)
+  # The header's colors are the legend of the two times.
+  defp slowest(entries, spans, color?) do
+    pacing = paint("pacing", @colors.pace, color?)
+    flood = paint("FLOOD_WAIT", @colors.flood, color?)
+
+    slowest =
+      entries
+      |> Enum.sort_by(fn {_kind, _label, from, to} -> from - to end)
+      |> Enum.take(@slowest)
+      |> Enum.map(&entry(&1, spans, color?))
+
+    [["\nThe slowest, with their ", pacing, " and ", flood, ":"] | slowest]
   end
 
-  defp row(name, time, total, suffix) do
+  defp entry({_kind, label, from, to}, spans, color?) do
+    parts = parts({from, to}, spans)
+    time = column(parts.total)
+    pace = part(parts, :pace, color?)
+    flood = part(parts, :flood, color?)
+    [paint(time, :bright, color?), "  (", pace, " + ", flood, ")  ", label]
+  end
+
+  defp part(parts, kind, color?) do
+    time = Map.fetch!(parts, kind)
+    text = seconds(time)
+    paint(text, style(kind, time), color?)
+  end
+
+  defp row(name, time, total) do
     percent = String.pad_leading("#{round(100 * time / max(total, 1))}%", 5)
-    "  #{String.pad_trailing(name, 21)}#{column(time)}#{percent}#{suffix}"
+    "  #{String.pad_trailing(name, 21)}#{column(time)}#{percent}"
   end
+
+  defp paint(text, _style, false), do: text
+  defp paint(text, style, true), do: IO.ANSI.format([style, text], true)
 
   defp sum(parts, key), do: Enum.sum_by(parts, &Map.fetch!(&1, key))
 

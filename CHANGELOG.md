@@ -25,7 +25,7 @@ here. They're released together, under one version.
   where a live suite's time goes. See `Telixir.Test.Telemetry`.
 - **A time profile at the end of a live run**: add the formatter `Telixir.Test.TimeProfile` to ExUnit's
   to see how much went to pacing, flood waits, requests, and the bot and the tests themselves, and
-  which tests were the slowest.
+  which tests were the slowest. It's in color in a terminal.
 - **`Telixir.Test.Case` can check that the bot is up before the first test**:
   `ready: {"/help", ~r/Commands/, timeout: 60_000}`. A bot that doesn't answer costs one wait per run,
   not one per test, and the failure says so.

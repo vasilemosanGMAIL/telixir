@@ -28,6 +28,9 @@ defmodule Telixir.Test.TimeProfile do
   The time is the clock's: what overlaps is counted once, so the parts add up to the total. The
   total has the modules' setup (connecting, the `:ready` check) and the tests' teardown.
 
+  It's in color when ExUnit's report is: in a terminal, unless ExUnit's `:colors` option says
+  otherwise. Files and CI logs get plain text.
+
   Only the tests tagged `:telegram_e2e` count, which `Telixir.Test.Case` does for live ones.
   A run without any prints nothing. It works from the events of `Telixir.Test.Telemetry` and
   `Telixir.Telemetry`: attach to those for a report of your own.
@@ -42,11 +45,14 @@ defmodule Telixir.Test.TimeProfile do
   @requests [[:telixir, :request, :stop], [:telixir, :request, :exception]]
 
   @impl GenServer
-  def init(_opts) do
+  def init(opts) do
+    # The setting of ExUnit's own formatter (`mix test --color`, `colors: [enabled: false]`).
+    color? = Keyword.get_lazy(opts[:colors] || [], :enabled, &IO.ANSI.enabled?/0)
     handler = {__MODULE__, self()}
     events = [@pace, @retry | @requests]
     :ok = :telemetry.attach_many(handler, events, &__MODULE__.handle_event/4, self())
-    {:ok, %{handler: handler, module: nil, test: nil, spans: [], modules: [], tests: []}}
+    state = %{handler: handler, color?: color?, module: nil, test: nil}
+    {:ok, Map.merge(state, %{spans: [], modules: [], tests: []})}
   end
 
   @doc false
@@ -111,7 +117,7 @@ defmodule Telixir.Test.TimeProfile do
   defp print(%{modules: []}), do: :ok
 
   defp print(state) do
-    text = Report.text(state.modules, state.tests, state.spans)
+    text = Report.text(state.modules, state.tests, state.spans, state.color?)
     # A formatter's report is its output, not a debugging leftover.
     # credo:disable-for-next-line Credo.Check.Refactor.IoPuts
     IO.puts(text)

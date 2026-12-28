@@ -25,7 +25,7 @@ defmodule Telixir.Test.TimeProfileTest do
         Process.sleep(30)
       end)
 
-    assert output =~ "Time profile of 1 live test:"
+    assert output =~ "\e[1mTime profile of 1 live test:"
     assert output =~ ~r/pacing .* \(1 send\)/
     assert output =~ ~r/requests to Telegram .* \(1 request\)/
     assert output =~ ~r/FLOOD_WAIT .* \(1 wait\)/
@@ -51,11 +51,15 @@ defmodule Telixir.Test.TimeProfileTest do
       end)
 
     assert output == ""
+    # Without the option, the terminal decides.
+    assert {:ok, %{color?: color?, handler: handler}} = TimeProfile.init([])
+    :ok = :telemetry.detach(handler)
+    assert color? == IO.ANSI.enabled?()
   end
 
   defp profile(fun) do
     capture_io(fn ->
-      {:ok, pid} = GenServer.start_link(TimeProfile, [])
+      {:ok, pid} = GenServer.start_link(TimeProfile, colors: [enabled: true])
       fun.(pid)
       :ok = GenServer.stop(pid)
     end)
