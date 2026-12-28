@@ -57,5 +57,21 @@ defmodule Telixir.Test.TimeProfile.ReportTest do
     assert colored =~ "(\e[2m0.0 s\e[0m + \e[2m0.0 s\e[0m)  A (module setup)"
   end
 
+  test "the slowest line up when their times have different lengths" do
+    entries = [
+      {:test, "A test long", 0, s(130)},
+      {:test, "A test medium", s(130), s(150)},
+      {:test, "A test short", s(150), s(160)}
+    ]
+
+    spans = [{:pace, 0, s(10)}, {:flood, s(10), s(120)}, {:pace, s(150), s(159)}]
+
+    assert Report.text([{0, s(160)}], entries, spans, false) =~ """
+              130.0 s  (10.0 s + 110.0 s)  A test long
+               20.0 s  ( 0.0 s +   0.0 s)  A test medium
+               10.0 s  ( 9.0 s +   0.0 s)  A test short\
+           """
+  end
+
   defp s(seconds), do: System.convert_time_unit(seconds, :second, :native)
 end
