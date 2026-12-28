@@ -100,7 +100,8 @@ Conversation with @my_support_bot, oldest first:
    ```
 
    `MIX_ENV=test` because the dependency is `only: :test`: in the dev environment, Mix doesn't know
-   the task. In PowerShell, run `$env:MIX_ENV = "test"` first.
+   the task. In PowerShell, run `$env:MIX_ENV = "test"` first. If your dependency is `only: :dev`,
+   put the config in `config/dev.exs` and use `MIX_ENV=dev`.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in
@@ -109,6 +110,61 @@ Conversation with @my_support_bot, oldest first:
    ```sh
    mix test --only telegram_e2e
    ```
+
+## Is the bot up?
+
+A bot that's down fails every test, each after its own timeout. With `:ready`, the suite asks it
+once, before the first test:
+
+```elixir
+use Telixir.Test.Case,
+  chat: "@my_support_bot",
+  account: :agent,
+  ready: {"/help", ~r/Commands/, timeout: 60_000}
+```
+
+If no matching message comes in time, the tests fail at once with that reason, in the other modules
+with the same `:ready` too. Each module also asks Telegram whether the account is still logged in,
+so a session ended from your phone is reported as that, with the command to log in again.
+
+## Where the time goes
+
+`Telixir.Test.TimeProfile`, an optional formatter, prints it at the end of a live run:
+
+```elixir
+# test/test_helper.exs
+ExUnit.start(
+  exclude: [:telegram_e2e],
+  formatters: [ExUnit.CLIFormatter, Telixir.Test.TimeProfile]
+)
+```
+
+```text
+Time profile of 42 live tests: 180.4 s
+  pacing                  129.9 s  72%  (212 sends)
+  FLOOD_WAIT               12.0 s   7%  (2 waits)
+  requests to Telegram     14.1 s   8%  (240 requests)
+  the bot and the tests    24.4 s  14%
+```
+
+and the slowest tests under it. For a report of your own, use the events it's made from. Sends to
+one chat are spaced (`:pace`, 500 ms by default), and each paced send emits a `:telemetry` event with the time it waited:
+
+```elixir
+# test/test_helper.exs
+:telemetry.attach(
+  "pacing",
+  [:telixir_test, :pace, :stop],
+  fn _event, %{duration: duration}, %{account: account}, _config ->
+    ms = System.convert_time_unit(duration, :native, :millisecond)
+    IO.puts("#{account} waited #{ms} ms to send")
+  end,
+  nil
+)
+```
+
+`Telixir.Test.Telemetry` describes it. Requests and flood waits have events too: see
+`Telixir.Telemetry`.
 
 ## Reports in CI
 

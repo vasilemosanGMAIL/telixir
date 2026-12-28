@@ -1,7 +1,15 @@
 # Run only in a child VM: the intentional test/hook failures must reach ExUnit's runner.
 ExUnit.start(autorun: false)
 Code.require_file("../test_helper.exs", __DIR__)
-ExUnit.configure(autorun: false, seed: 0, max_cases: 1, colors: [enabled: false])
+
+ExUnit.configure(
+  autorun: false,
+  seed: 0,
+  max_cases: 1,
+  colors: [enabled: false],
+  formatters: [ExUnit.CLIFormatter, Telixir.Test.TimeProfile]
+)
+
 Process.register(self(), :lifecycle_probe_owner)
 
 defmodule Telixir.Test.LifecycleScenario.Failing do

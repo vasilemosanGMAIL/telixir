@@ -222,7 +222,9 @@ defmodule Telixir.Test.Chat do
 
   # Answers until a quiet second, then the edits that came with them: a test starts with
   # nothing waiting.
-  defp drain(chat) do
+  @doc false
+  @spec drain(t()) :: :ok
+  def drain(chat) do
     case Telixir.Conversation.get_response(chat.conversation, timeout: 1_000) do
       {:ok, answer} ->
         :ok = track(chat, [answer])

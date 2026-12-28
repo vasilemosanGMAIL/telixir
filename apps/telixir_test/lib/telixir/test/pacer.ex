@@ -7,13 +7,16 @@ defmodule Telixir.Test.Pacer do
   def start_link(opts), do: GenServer.start_link(__MODULE__, %{}, opts)
 
   @doc false
-  @spec wait(term(), non_neg_integer()) :: :ok
+  @spec wait({account :: term(), chat_id :: integer()} | nil, non_neg_integer()) :: :ok
   def wait(_key, 0), do: :ok
 
-  def wait(key, pace) do
+  def wait({account, _chat_id} = key, pace) do
+    started = System.monotonic_time()
     wait = GenServer.call(__MODULE__, {:reserve, key, pace})
     if wait > 0, do: Process.sleep(wait)
-    :ok
+    duration = System.monotonic_time() - started
+    meta = %{account: account, pace: pace}
+    :telemetry.execute([:telixir_test, :pace, :stop], %{duration: duration}, meta)
   end
 
   @impl GenServer

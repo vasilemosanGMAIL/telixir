@@ -19,5 +19,12 @@ defmodule Telixir.Test.LifecycleRunnerTest do
     assert output =~ "intentional body failure"
     assert output =~ "standalone teardown failure"
     assert output =~ "LIFECYCLE_SCENARIO_OK"
+
+    # The time profile comes after ExUnit's own report. The second module paces for a second.
+    assert [_report, profile] = String.split(output, "Time profile of 4 live tests: ")
+    refute profile =~ "intentional body failure"
+    assert [_line, paced] = Regex.run(~r/pacing +([\d.]+) s/, profile)
+    assert String.to_float(paced) >= 0.5
+    assert profile =~ "LifecycleScenario.Second test second account client"
   end
 end

@@ -4,7 +4,9 @@ defmodule Telixir.Test.Application do
 
   @impl Application
   def start(_type, _args) do
-    Supervisor.start_link([{Telixir.Test.Pacer, name: Telixir.Test.Pacer}],
+    children = [{Telixir.Test.Pacer, name: Telixir.Test.Pacer}, Telixir.Test.Case.Ready]
+
+    Supervisor.start_link(children,
       strategy: :one_for_one,
       name: Telixir.Test.Supervisor
     )

@@ -34,7 +34,8 @@ defmodule Telixir.Test do
            config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
 
        and `MIX_ENV=test mix telixir.login agent` (by QR code, with the optional `:eqrcode`
-       dependency, or `--phone`).
+       dependency, or `--phone`). With the package in another environment, use that one:
+       `config/dev.exs` and `MIX_ENV=dev`.
     5. **Exclude the suite from plain `mix test`** in `test/test_helper.exs`,
        `ExUnit.start(exclude: [:telegram_e2e])`, and run it with
        `mix test --only telegram_e2e` yourself before a release. Not in CI: the session is a
@@ -67,7 +68,8 @@ defmodule Telixir.Test do
   ## The pieces
 
     * `Telixir.Test.Case` - the case template: one client per module, a fresh `Telixir.Test.Chat` per
-      test, an optional reset command, tests in order; with `:fake`, the same tests offline
+      test, an optional check that the bot is up, an optional reset command, tests in order;
+      with `:fake`, the same tests offline
     * `Telixir.Test.Actions` - `send!`, `send_photos!`, `send_files!`
     * `Telixir.Test.Assertions` - `assert_reply`, `refute_reply`, `assert_edit`, `assert_answer`;
       a failure prints the test's conversation (`Telixir.Test.Transcript`)
@@ -75,6 +77,8 @@ defmodule Telixir.Test do
     * `Telixir.Test.Fake` - an offline fake Telegram, for unit tests of a bot's handlers in CI,
       with no account and no network
     * `Telixir.Test.Account` - accounts, credentials and session files
+    * `Telixir.Test.Telemetry` - the time spent on pacing, as a `:telemetry` event
+    * `Telixir.Test.TimeProfile` - an optional ExUnit formatter: where a live run's time went
     * `Telixir.Test.Cleanup` - deletes what a test sent and read (`cleanup: true`)
     * `mix telixir.login` - logs an account in once
 

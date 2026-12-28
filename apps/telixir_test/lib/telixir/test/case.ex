@@ -18,6 +18,13 @@ defmodule Telixir.Test.Case do
     * `:chat` - the bot (or chat) the tests talk to, as `Telixir.Peer` names it (required). The
       tests can talk to no one else, so a suite can't message real people by mistake
     * `:account` - the `Telixir.Test.Account` to drive it with (default `:default`)
+    * `:ready` - checks that the bot answers before the first test:
+      `ready: {"/help", ~r/Commands/, timeout: 60_000}` sends the command and waits for a
+      message that matches (a pattern of `Telixir.Test.Match`), skipping others. `:timeout`
+      defaults to the case's; give a bot that's just waking up more. If it doesn't answer, the
+      module's tests fail with that reason. The check runs once per `mix test` for an account,
+      chat and command: the other modules with the same ones share its result, so a bot that's
+      down costs one wait. Default: no check
     * `:reset` - a command sent before each test (`"/cancel"`, say); the bot's answers to
       it are read and dropped, so each test starts clean
     * `:pace` - the least ms between two sends for the same account and chat (default 500),
@@ -47,15 +54,16 @@ defmodule Telixir.Test.Case do
       (`ExUnit.start(exclude: [:telegram_e2e])`) and run it with
       `mix test --only telegram_e2e`
     * runs the module's tests one after another
-    * once per module, starts the account's client from its saved session and checks it's
-      logged in (if not: run `MIX_ENV=test mix telixir.login NAME`) and that the chat exists
+    * once per module, starts the account's client from its saved session and checks, with a
+      request to Telegram, that it's still logged in (if not, the error has the
+      `mix telixir.login` command to run) and that the chat exists; then the `:ready` check
     * before each test, opens a `Telixir.Test.Chat` with the chat (the `chat` in the context) and
       imports `Telixir.Test.Actions`, `Telixir.Test.Assertions` and `Telixir.Test.Buttons`
 
   ## The same test, offline and live
 
   With `:fake`, nothing goes to Telegram: there's no account, no `:telegram_e2e` tag, no
-  pace, `:reset` and `:cleanup` do nothing (each test has a new fake), and the context also
+  pace, `:ready`, `:reset` and `:cleanup` do nothing (each test has a new fake), and the context also
   has the `fake`, for `Telixir.Test.Fake`'s own checks. The helpers mean the same in both modes, so
   one module can run offline by default and live on demand:
 
@@ -73,6 +81,7 @@ defmodule Telixir.Test.Case do
   @options [
     :chat,
     :account,
+    :ready,
     :reset,
     :pace,
     :timeout,
