@@ -111,22 +111,41 @@ defmodule Telixir.Test.TimeProfile.Report do
       entries
       |> Enum.sort_by(fn {_kind, _label, from, to} -> from - to end)
       |> Enum.take(@slowest)
-      |> Enum.map(&entry(&1, spans, color?))
+      |> Enum.map(fn {_kind, label, from, to} -> {label, parts({from, to}, spans)} end)
 
-    [["\nThe slowest, with their ", pacing, " and ", flood, ":"] | slowest]
+    widths = %{pace: width(slowest, :pace), flood: width(slowest, :flood)}
+    lines = Enum.map(slowest, &entry(&1, widths, color?))
+    [["\nThe slowest, with their ", pacing, " and ", flood, ":"] | lines]
   end
 
-  defp entry({_kind, label, from, to}, spans, color?) do
-    parts = parts({from, to}, spans)
+  # The longest time of a kind sets its column's width, so the labels line up.
+  defp width(slowest, kind) do
+    slowest
+    |> Enum.map(fn {_label, parts} ->
+      parts
+      |> Map.fetch!(kind)
+      |> seconds()
+      |> String.length()
+    end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  defp entry({label, parts}, widths, color?) do
     time = column(parts.total)
-    pace = part(parts, :pace, color?)
-    flood = part(parts, :flood, color?)
+    pace = part(parts, :pace, widths, color?)
+    flood = part(parts, :flood, widths, color?)
     [paint(time, :bright, color?), "  (", pace, " + ", flood, ")  ", label]
   end
 
-  defp part(parts, kind, color?) do
+  defp part(parts, kind, widths, color?) do
     time = Map.fetch!(parts, kind)
-    text = seconds(time)
+    width = Map.fetch!(widths, kind)
+
+    text =
+      time
+      |> seconds()
+      |> String.pad_leading(width)
+
     paint(text, style(kind, time), color?)
   end
 
