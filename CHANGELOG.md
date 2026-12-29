@@ -16,7 +16,7 @@ here. They're released together, under one version.
   `Telixir.Test.Telemetry`) are public API: a removed event or metadata key is breaking; a new one
   isn't.
 
-## Unreleased
+## 0.3.4 — 2026-12-29
 
 ### Added
 
