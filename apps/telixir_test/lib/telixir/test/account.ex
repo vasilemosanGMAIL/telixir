@@ -121,12 +121,12 @@ defmodule Telixir.Test.Account do
         {:error,
          "can't read the session file #{path}: it was saved with another TG_SESSION_KEY, " <>
            "or it's damaged. Set the key it was saved with, or delete the file and log in " <>
-           "again with `#{Command.text(account)}`"}
+           "again with #{Command.text(account)}"}
 
       {:error, :invalid_data} ->
         {:error,
          "can't read the session file #{path}: it's from another version of the library. " <>
-           "Delete it and log in again with `#{Command.text(account)}`"}
+           "Delete it and log in again with #{Command.text(account)}"}
 
       {:error, reason} ->
         {:error, "can't read the session file #{path} (#{inspect(reason)})"}

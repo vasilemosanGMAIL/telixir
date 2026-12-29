@@ -108,13 +108,14 @@ Conversation with @my_support_bot, oldest first:
    then log it in once:
 
    ```sh
-   MIX_ENV=test mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.3.0"} in your deps
-   MIX_ENV=test mix telixir.login agent --phone    # or by phone number and code
+   mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.3.0"} in your deps
+   mix telixir.login agent --phone    # or by phone number and code
    ```
 
-   `MIX_ENV=test` because the dependency is `only: :test`: in the dev environment, Mix doesn't know
-   the task. In PowerShell, run `$env:MIX_ENV = "test"` first. If your dependency is `only: :dev`,
-   put the config in `config/dev.exs` and use `MIX_ENV=dev`.
+   Run it in the Mix environment of your choice (dev, test, uat...), by setting `MIX_ENV`:
+   `MIX_ENV=test mix telixir.login agent`, or in PowerShell `$env:MIX_ENV = "test"` first. That
+   environment must have both the dependency (its `only:` option) and the account's config
+   (`config/uat.exs` for uat, say): without the dependency, Mix doesn't know the task.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in

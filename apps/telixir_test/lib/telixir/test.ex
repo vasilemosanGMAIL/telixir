@@ -33,9 +33,9 @@ defmodule Telixir.Test do
 
            config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
 
-       and `MIX_ENV=test mix telixir.login agent` (by QR code, with the optional `:eqrcode`
-       dependency, or `--phone`). With the package in another environment, use that one:
-       `config/dev.exs` and `MIX_ENV=dev`.
+       and `mix telixir.login agent` (by QR code, with the optional `:eqrcode` dependency, or
+       `--phone`). The Mix environment is your choice (dev, test, uat...): put the package and
+       the config in it, and set `MIX_ENV` to it when you log in and run the suite.
     5. **Exclude the suite from plain `mix test`** in `test/test_helper.exs`,
        `ExUnit.start(exclude: [:telegram_e2e])`, and run it with
        `mix test --only telegram_e2e` yourself before a release. Not in CI: the session is a

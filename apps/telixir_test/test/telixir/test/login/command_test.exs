@@ -1,14 +1,11 @@
 defmodule Telixir.Test.Login.CommandTest do
-  # Not async: it changes the Mix environment, which every test shares.
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Telixir.Test.Login.Command
 
-  test "names the Mix environment that's running" do
-    env = Mix.env()
-    on_exit(fn -> Mix.env(env) end)
-    assert Command.text(:agent) == "MIX_ENV=#{env} mix telixir.login agent"
-    Mix.env(:dev)
-    assert Command.text(:agent) == "MIX_ENV=dev mix telixir.login agent"
+  test "gives the command, and leaves the Mix environment to the user" do
+    text = Command.text(:agent)
+    assert text =~ "`mix telixir.login agent`, in the Mix environment of your choice"
+    refute text =~ "MIX_ENV="
   end
 end

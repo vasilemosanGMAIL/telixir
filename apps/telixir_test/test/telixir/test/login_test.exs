@@ -6,6 +6,7 @@ defmodule Telixir.Test.LoginTest do
   alias Telixir.Test.Account
   alias Telixir.Test.Case.Setup
   alias Telixir.Test.Login
+  alias Telixir.Test.Login.Command
   alias Telixir.Test.QR
   alias Telixir.Test.SessionLock
   alias Telixir.Test.Suite
@@ -81,7 +82,7 @@ defmodule Telixir.Test.LoginTest do
       assert message ==
                "can't read the session file #{path}: it was saved with another " <>
                  "TG_SESSION_KEY, or it's damaged. Set the key it was saved with, or delete " <>
-                 "the file and log in again with `MIX_ENV=test mix telixir.login garbled`"
+                 "the file and log in again with " <> Command.text(:garbled)
 
       assert File.exists?(path)
     end
@@ -314,7 +315,7 @@ defmodule Telixir.Test.LoginTest do
     # fake
     # serves one session per key.
     test "an account that isn't logged in, or a chat that isn't there" do
-      assert_raise ArgumentError, ~r/run `MIX_ENV=test mix telixir.login nobody`/, fn ->
+      assert_raise ArgumentError, ~r/run `mix telixir.login nobody`, in the Mix/, fn ->
         Setup.start_account(chat: "@listings_bot", account: :nobody)
       end
 

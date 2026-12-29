@@ -42,6 +42,9 @@ here. They're released together, under one version.
   refuse an empty list and more than 10 files.
 - **A pattern that isn't a string, a regex or a function raises `ArgumentError`** before the assertion
   waits for a message.
+- **`telixir_test`'s errors leave the Mix environment to you.** The login command they give no longer
+  starts with the running environment (`MIX_ENV=dev`): log in from dev, test, uat or any other that
+  has the package and the account's config.
 
 ## 0.3.3 — 2026-12-28
 

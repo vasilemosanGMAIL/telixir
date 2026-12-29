@@ -46,7 +46,7 @@ defmodule Telixir.Test.Case.Setup do
     unless Telixir.authorized?(name),
       do:
         fail(
-          "account #{inspect(account)} isn't logged in; run `#{Command.text(account)}`",
+          "account #{inspect(account)} isn't logged in; run #{Command.text(account)}",
           opts
         )
 
@@ -89,14 +89,14 @@ defmodule Telixir.Test.Case.Setup do
 
   defp login_problem(account, error, true) do
     "Telegram ended the session of account #{inspect(account)} (#{error.message}): logged out " <>
-      "from another device, say. Log in again with `#{Command.text(account)}`"
+      "from another device, say. Log in again with #{Command.text(account)}"
   end
 
   # A key Telegram forgot gets no answer either: the client can't tell it from a forged error.
   defp login_problem(account, %Telixir.Error{type: :timeout}, false) do
     "Telegram didn't answer account #{inspect(account)}: check the connection. If it works, " <>
       "the session may have ended: delete its file and log in again with " <>
-      "`#{Command.text(account)}`"
+      "#{Command.text(account)}"
   end
 
   defp login_problem(account, error, false),
