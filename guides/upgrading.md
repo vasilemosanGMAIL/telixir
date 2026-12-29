@@ -49,9 +49,9 @@ the default folder of test accounts (`~/.tg_test`) keep their names, so nobody l
 | `tl` / `TL` | `telixir_tl` / `Telixir.TL` |
 
 Update dependencies, lockfiles, module references and configuration
-(`config :telixir_test, accounts: ...`). The login command is `MIX_ENV=test mix telixir.login NAME`, and the
-ExUnit context has `telixir_client` instead of `tg_client`. There are no aliases for the old
-names.
+(`config :telixir_test, accounts: ...`). The login command is `mix telixir.login NAME`, in
+the Mix environment that has the package, and the ExUnit context has `telixir_client` instead of
+`tg_client`. There are no aliases for the old names.
 
 The environment variables (`TG_API_ID`, `TG_API_HASH`, `TG_SESSION_KEY`), the session file paths
 (`~/.tg_test` included) and the `{:tg_update, ...}` and `{:tg_login, ...}` messages stayed the same.

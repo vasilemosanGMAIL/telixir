@@ -33,9 +33,9 @@ defmodule Telixir.Test do
 
            config :telixir_test, accounts: [agent: [session: "~/.tg_test/agent.session"]]
 
-       and `MIX_ENV=test mix telixir.login agent` (by QR code, with the optional `:eqrcode`
-       dependency, or `--phone`). With the package in another environment, use that one:
-       `config/dev.exs` and `MIX_ENV=dev`.
+       and `mix telixir.login agent` (by QR code, with the optional `:eqrcode` dependency, or
+       `--phone`). The Mix environment is your choice (dev, test, uat...): put the package and
+       the config in it, and set `MIX_ENV` to it when you log in and run the suite.
     5. **Exclude the suite from plain `mix test`** in `test/test_helper.exs`,
        `ExUnit.start(exclude: [:telegram_e2e])`, and run it with
        `mix test --only telegram_e2e` yourself before a release. Not in CI: the session is a
@@ -71,8 +71,8 @@ defmodule Telixir.Test do
       test, an optional check that the bot is up, an optional reset command, tests in order;
       with `:fake`, the same tests offline
     * `Telixir.Test.Actions` - `send!`, `send_photos!`, `send_files!`
-    * `Telixir.Test.Assertions` - `assert_reply`, `refute_reply`, `assert_edit`, `assert_answer`;
-      a failure prints the test's conversation (`Telixir.Test.Transcript`)
+    * `Telixir.Test.Assertions` - `assert_reply`, `assert_replies`, `refute_reply`, `assert_edit`,
+      `assert_answer`; a failure prints the test's conversation (`Telixir.Test.Transcript`)
     * `Telixir.Test.Buttons` - `click!`
     * `Telixir.Test.Fake` - an offline fake Telegram, for unit tests of a bot's handlers in CI,
       with no account and no network

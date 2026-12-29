@@ -24,6 +24,7 @@ defmodule Telixir.Test.Chat do
 
   alias Telixir.Test.Pacer
   alias Telixir.Test.Transcript
+  alias Telixir.Test.Transcript.Redaction
   alias Telixir.Test.Transcript.Text
 
   @enforce_keys [:conversation, :label, :log, :pace, :timeout]
@@ -302,6 +303,17 @@ defmodule Telixir.Test.Chat do
   """
   @spec diagnostic(t(), binary()) :: String.t()
   def diagnostic(%__MODULE__{redact: redact}, message), do: Text.diagnostic(message, redact)
+
+  # A message in one line for a failure's reason, masked before it's shortened and escaped, as in
+  # the transcript: a redactor may not know half a phone number.
+  @doc false
+  @spec describe(t(), Telixir.Message.t()) :: String.t()
+  def describe(%__MODULE__{redact: redact}, message) do
+    [{:received, safe}] = Redaction.events([{:received, message}], redact)
+    Transcript.describe(safe)
+  rescue
+    _faulty_redactor -> "a message (redaction failed; details omitted)"
+  end
 
   @doc "Fails the test with `message` and the transcript, using the chat's redactor."
   @spec fail!(t(), String.t()) :: no_return()

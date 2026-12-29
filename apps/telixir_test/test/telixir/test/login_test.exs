@@ -6,7 +6,9 @@ defmodule Telixir.Test.LoginTest do
   alias Telixir.Test.Account
   alias Telixir.Test.Case.Setup
   alias Telixir.Test.Login
+  alias Telixir.Test.Login.Command
   alias Telixir.Test.QR
+  alias Telixir.Test.SessionLock
   alias Telixir.Test.Suite
 
   setup do
@@ -80,7 +82,7 @@ defmodule Telixir.Test.LoginTest do
       assert message ==
                "can't read the session file #{path}: it was saved with another " <>
                  "TG_SESSION_KEY, or it's damaged. Set the key it was saved with, or delete " <>
-                 "the file and log in again with `MIX_ENV=test mix telixir.login garbled`"
+                 "the file and log in again with " <> Command.text(:garbled)
 
       assert File.exists?(path)
     end
@@ -250,12 +252,70 @@ defmodule Telixir.Test.LoginTest do
     end
   end
 
+  describe "a session another run is using" do
+    setup do
+      accounts = Account.all()
+      nobody = Keyword.fetch!(accounts, :nobody)
+      dir = Suite.get(:dir)
+      path = Path.expand("busy.session", dir)
+      config = Keyword.put(nobody, :session, path)
+      Application.put_env(:telixir_test, :accounts, Keyword.put(accounts, :busy, config))
+      on_exit(fn -> Application.put_env(:telixir_test, :accounts, accounts) end)
+
+      # The lock of another BEAM instance.
+      other = start_supervised!({SessionLock, []})
+      {:ok, :acquired} = SessionLock.acquire(path, other)
+      %{path: path, other: other}
+    end
+
+    test "stops a suite before its client starts, and a login", %{path: path, other: other} do
+      error =
+        assert_raise ArgumentError, fn ->
+          Setup.start_account(chat: "@listings_bot", account: :busy)
+        end
+
+      assert error.message =~ "another run is using the session #{path} (process "
+      assert {:ok, supervisor} = ExUnit.fetch_test_supervisor()
+      assert [{SessionLock, ^other, _type, _modules}] = Supervisor.which_children(supervisor)
+
+      assert {:error, message} = Login.run(:busy, method: :phone)
+      assert message =~ "another run is using the session #{path}"
+    end
+
+    test "a suite keeps the session for the whole run; a login gives it back", context do
+      %{path: path, other: other} = context
+      :ok = SessionLock.release(path, other)
+      refused_login()
+      assert {:ok, :acquired} = SessionLock.acquire(path, other)
+      :ok = SessionLock.release(path, other)
+
+      assert_raise ArgumentError, ~r/isn't logged in/, fn ->
+        Setup.start_account(chat: "@listings_bot", account: :busy)
+      end
+
+      assert {:error, _busy} = SessionLock.acquire(path, other)
+
+      # A login in the run that has it doesn't give it away.
+      refused_login()
+      assert {:error, _busy} = SessionLock.acquire(path, other)
+      :ok = SessionLock.release(path)
+    end
+  end
+
+  # A login that ends without one.
+  defp refused_login do
+    fake = Suite.get(:nobody)
+    FakeTelegram.fail(fake.state, :"auth.sendCode", [{400, "PHONE_NUMBER_INVALID"}])
+    send(self(), {:mix_shell_input, :prompt, "+0"})
+    assert {:error, "login failed: " <> _reason} = Login.run(:busy, method: :phone)
+  end
+
   describe "Telixir.Test.Case setup" do
     # Not in Telixir.Test.CaseTest: there the module's own client of :agent is running, and the
     # fake
     # serves one session per key.
     test "an account that isn't logged in, or a chat that isn't there" do
-      assert_raise ArgumentError, ~r/run `MIX_ENV=test mix telixir.login nobody`/, fn ->
+      assert_raise ArgumentError, ~r/run `mix telixir.login nobody`, in the Mix/, fn ->
         Setup.start_account(chat: "@listings_bot", account: :nobody)
       end
 

@@ -16,6 +16,37 @@ here. They're released together, under one version.
   `Telixir.Test.Telemetry`) are public API: a removed event or metadata key is breaking; a new one
   isn't.
 
+## Unreleased
+
+### Added
+
+- **Albums in `Telixir.Test.Fake`**: `deliver_album/4` sends 2 to 10 photos or documents as Telegram
+  does, each its own message, with one `album_id`.
+- **The test can choose what arrives first on a fake**: with `hold: true`, `Telixir.Test.Fake.deliver/4`
+  and `deliver_album/4` keep the messages until `Telixir.Test.Fake.release/2`. So a race, such as an
+  album's photo without text arriving before the one with the caption, is the same test every time.
+  Without `:hold`, messages arrive at once, as before.
+- **Checks for message sequences and unwanted replies in `Telixir.Test.Assertions`**: `assert_replies/3`
+  waits for several replies in order, with others between, and `refute_reply/3` takes a pattern:
+  "after the confirmation, no rejection". Both record everything that came in the transcript.
+  `Telixir.Test.Fake.refute_sent/4` takes a pattern too.
+- **One live run at a time per session.** A second run with the same session file, or a
+  `mix telixir.login` during a run, stops at once and says which process has it. Before, the two
+  read each other's replies. A run that was killed doesn't leave the session locked,
+  unless it ran in a container that shares the session's folder: the error names the file to delete.
+
+### Changed
+
+- **Several files sent on a fake are one album**, as they are live: `send_photos!/3` and `send_files!/3`
+  still deliver each as its own message, in order, but now with a shared `album_id`. Like live, they
+  refuse an empty list and more than 10 files.
+- **A pattern that isn't a string, a regex or a function raises `ArgumentError`** before the assertion
+  waits for a message.
+- **`telixir_test`'s errors leave the Mix environment to you.** The login command they give no longer
+  starts with the running environment (`MIX_ENV=dev`): log in from dev, test, uat or any other that
+  has the package and the account's config. The README shows how to name it once, with Mix's
+  `preferred_envs`.
+
 ## 0.3.3 — 2026-12-28
 
 ### Added

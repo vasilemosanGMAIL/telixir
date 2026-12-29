@@ -63,7 +63,7 @@ defmodule Telixir.Test.ReadyTest do
         FakeTelegram.fail(fake.state, :"users.getUsers", [{401, "SESSION_REVOKED"}])
         error = assert_raise ArgumentError, fn -> Setup.start_account(ended) end
         assert error.message =~ "Telegram ended the session of account :ended (SESSION_REVOKED)"
-        assert error.message =~ "`MIX_ENV=test mix telixir.login ended`"
+        assert error.message =~ "`mix telixir.login ended`, in the Mix environment of your choice"
       end)
     end
 

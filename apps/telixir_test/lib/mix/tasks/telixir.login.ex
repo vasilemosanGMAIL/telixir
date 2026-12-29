@@ -5,11 +5,14 @@ defmodule Mix.Tasks.Telixir.Login do
   Logs a test account in and saves its encrypted session, so `Telixir.Test.Case` suites can run
   without logging in:
 
-      MIX_ENV=test mix telixir.login agent            # by QR code (needs the optional :eqrcode)
-      MIX_ENV=test mix telixir.login agent --phone    # by phone number and code
+      mix telixir.login agent            # by QR code (needs the optional :eqrcode)
+      mix telixir.login agent --phone    # by phone number and code
 
-  `MIX_ENV` is the environment that has the package and the account's config: `test` with
-  `only: :test`, `dev` with `only: :dev`.
+  Run it in the Mix environment of your choice (`MIX_ENV`: dev, test, uat...), as long as that one
+  has the package and the account's config. To not set `MIX_ENV` every time, name it once in
+  your project's `mix.exs`; a `MIX_ENV` that's set still wins:
+
+      def cli, do: [preferred_envs: ["telixir.login": :test]]
 
   The account is one of `config :telixir_test, accounts: [...]` (`default` when none is named).
   `TG_API_ID`, `TG_API_HASH` and `TG_SESSION_KEY` must be set (see `Telixir.Test.Account`). Run it
@@ -26,7 +29,7 @@ defmodule Mix.Tasks.Telixir.Login do
   def run(args) do
     {opts, names} = OptionParser.parse!(args, strict: [phone: :boolean])
     Mix.Task.run("app.config")
-    {:ok, _apps} = Application.ensure_all_started(:telixir)
+    {:ok, _apps} = Application.ensure_all_started(:telixir_test)
     account = account(names)
     method = if opts[:phone], do: :phone, else: :qr
 
@@ -44,7 +47,10 @@ defmodule Mix.Tasks.Telixir.Login do
 
     case Enum.find(configured, &(Atom.to_string(&1) == name)) do
       nil ->
-        Mix.raise("no Telixir.Test account #{inspect(name)}; configured: #{inspect(configured)}")
+        Mix.raise(
+          "no Telixir.Test account #{inspect(name)}; configured in this Mix environment: " <>
+            inspect(configured)
+        )
 
       account ->
         account

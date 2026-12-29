@@ -27,4 +27,36 @@ defmodule Telixir.Test.MatchTest do
     refute Match.message?(message, fn _message -> nil end)
     assert Match.message?(message, "H")
   end
+
+  test "a pattern is checked first; a function's exception shows nothing of a redacted chat" do
+    raising = fn %{text: "Rejected"} -> true end
+    for pattern <- ["a", nil, ~r/a/, raising], do: assert(Match.check!(pattern) == pattern)
+
+    for pattern <- [[~r/a/], :a, fn -> true end, 1] do
+      assert_raise ArgumentError, ~r/a pattern is a string/, fn -> Match.check!(pattern) end
+    end
+
+    message = %Telixir.Message{id: 1, chat_id: 2, text: "private"}
+    mistake = assert_raise ArgumentError, fn -> Match.check!(message) end
+    assert mistake.message =~ "got a Telixir.Message"
+    refute mistake.message =~ "private"
+
+    garbled = "private" <> <<0xFF>>
+    error = assert_raise ExUnit.AssertionError, fn -> Match.text?(garbled, ~r/x/u) end
+    assert error.message == "~r/x/u can't be run on the text; details omitted"
+
+    redact = fn text -> text end
+
+    for {fun, what} <- [
+          {raising, "raised FunctionClauseError"},
+          {fn message -> raise message.text end, "raised RuntimeError"},
+          {fn message -> throw(message) end, "stopped with throw"}
+        ] do
+      quiet = Match.check!(fun, redact)
+      error = assert_raise ExUnit.AssertionError, fn -> Match.message?(message, quiet) end
+      assert error.message == "the given function #{what}; details omitted"
+    end
+
+    assert Match.message?(%{message | text: "Rejected"}, Match.check!(raising, redact))
+  end
 end

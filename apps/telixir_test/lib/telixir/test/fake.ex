@@ -41,7 +41,7 @@ defmodule Telixir.Test.Fake do
       `Telixir.create_invite_link/3` work on the fake's groups. A banned user, or one restricted
       from sending, can't post
     * **What users send:** text, a photo, a document, a contact or a location (`deliver/4`),
-      button presses, and the reply-keyboard buttons `click/4` taps
+      albums (`deliver_album/4`), button presses, and the reply-keyboard buttons `click/4` taps
     * **The account** is a bot unless `me: [bot?: false]`; `Telixir.me/2` returns it. The menus
       it sets with `Telixir.set_commands/3` are kept by scope and language (`commands/2`).
       `Telixir.update_profile/2` and `Telixir.set_username/3` change it (a username someone else has
@@ -61,6 +61,24 @@ defmodule Telixir.Test.Fake do
       method: history, dialogs, reactions, forwarding, downloads and joining by link
       aren't faked yet
 
+  ## Choosing what arrives first
+
+  Messages reach the client as the test delivers them. To try another order, or to check what
+  the bot does between two of them, deliver with `hold: true`: the message exists, with its id,
+  but the client gets it only when the test calls `release/2`. A bot that takes an album's text
+  from the first photo that arrives, say, fails this test every time, not now and then:
+
+      [with_text, plain] =
+        Telixir.Test.Fake.deliver_album(fake, "@ana", [:photo, :photo],
+          caption: "3 rooms, 500 EUR",
+          hold: true
+        )
+
+      Telixir.Test.Fake.release(fake, plain)
+      Telixir.Test.Fake.release(fake, with_text)
+      Telixir.Test.Fake.assert_sent(fake, "@ana", "Offer saved")
+      Telixir.Test.Fake.refute_sent(fake, "@ana", ~r/no description/)
+
   ## Assertions
 
   `assert_sent/4`, `assert_edited/4` and `assert_answered/3` wait for what the client does
@@ -68,8 +86,8 @@ defmodule Telixir.Test.Fake do
   not taken by an earlier assertion, and fails with what was sent instead. Text is matched
   by a string it contains (`""` for no text), a regex, or a function of the `Telixir.Message`, as in
   `Telixir.Test.Assertions` (see `Telixir.Test.Match`). They wake as soon
-  as the fake changes, so a passing assertion costs no polling delay. `refute_sent/3` and
-  `refute_answered/2` wait their whole `:timeout` (100 ms by default).
+  as the fake changes, so a passing assertion costs no polling delay. `refute_sent/3`,
+  `refute_sent/4` and `refute_answered/2` wait their whole `:timeout` (100 ms by default).
 
   **A handler that crashes fails the next assertion,** with the callback, the exception and
   its message, and the stack trace: handlers here run with `crash_details: true` (see
@@ -100,6 +118,7 @@ defmodule Telixir.Test.Fake do
 
   alias Telixir.Test.Fake.Assertions
   alias Telixir.Test.Fake.Commands
+  alias Telixir.Test.Fake.Deliveries
   alias Telixir.Test.Fake.Groups
   alias Telixir.Test.Fake.Server
   alias Telixir.Test.Fake.Setup
@@ -129,6 +148,13 @@ defmodule Telixir.Test.Fake do
   `{:location, latitude, longitude}`.
   """
   @type content :: Telegram.content()
+
+  @typedoc """
+  One message of an album: `:photo` or `{:document, file_name}`, or either with its own caption,
+  `{:photo, caption: "The garden"}`.
+  """
+  @type album_item ::
+          :photo | {:document, String.t()} | {:photo | {:document, String.t()}, keyword()}
 
   @typedoc "What a message must match: a string it contains, a regex, or a test."
   @type expected :: Telixir.Test.Match.pattern()
@@ -186,22 +212,44 @@ defmodule Telixir.Test.Fake do
       restricted from sending there, can't post (`ArgumentError`)
     * `:reply_to` - a message id or `Telixir.Message` it replies to
     * `:caption` - the caption of a photo or document
+    * `:hold` - `true` keeps the message from the client until `release/2` (default `false`)
   """
   @spec deliver(t(), user(), content(), keyword()) :: Telixir.Message.t()
-  def deliver(%__MODULE__{} = fake, from, content, opts \\ []) do
-    opts = Keyword.validate!(opts, [:reply_to, :chat, :caption])
-    chat_id = opts[:chat] && View.chat_id(fake, opts[:chat])
-    options = [reply_to: message_id(opts[:reply_to]), chat_id: chat_id, caption: opts[:caption]]
+  def deliver(%__MODULE__{} = fake, from, content, opts \\ []),
+    do: Deliveries.deliver(fake, from, content, opts)
 
-    {raw, state} =
-      Server.update(fake.server, fn state ->
-        {user, known} = Telegram.user(state, View.key(from))
-        {updates, raw, next} = Telegram.deliver(known, user, content, options)
-        {{raw, next}, [updates], next}
-      end)
+  @doc ~S"""
+  An album from `from`: 2 to 10 photos, or as many documents, each its own message, as Telegram
+  sends them, with one `album_id`. Returns the messages, in the album's order.
 
-    View.message(fake, state, raw)
-  end
+      Telixir.Test.Fake.deliver_album(fake, "@ana", [:photo, :photo], caption: "3 rooms")
+
+      Telixir.Test.Fake.deliver_album(fake, "@ana", [
+        {:document, "ground.pdf"},
+        {{:document, "first.pdf"}, caption: "The first floor"}
+      ])
+
+  Takes the options of `deliver/4`: `:caption` goes on the first message (unless it has its own),
+  and with `hold: true` none arrives until `release/2`, so the test chooses the order.
+  """
+  @spec deliver_album(t(), user(), [album_item()], keyword()) :: [Telixir.Message.t()]
+  def deliver_album(%__MODULE__{} = fake, from, items, opts \\ []) when is_list(items),
+    do: Deliveries.album(fake, from, items, opts)
+
+  @doc ~S"""
+  Delivers messages held by `deliver/4` or `deliver_album/4` with `hold: true`: one, or a list in
+  the order they should arrive, whatever the order they were sent in.
+
+      [first, second] = Telixir.Test.Fake.deliver_album(fake, "@ana", [:photo, :photo], hold: true)
+      Telixir.Test.Fake.release(fake, second)
+      Telixir.Test.Fake.release(fake, first)
+
+  Each keeps its id, and arrives as it is now: one edited while held (`edit/4`) has the new text.
+  Raises `ArgumentError`, delivering none, if one isn't held any more or is another fake's.
+  """
+  @spec release(t(), Telixir.Message.t() | [Telixir.Message.t()]) :: :ok
+  def release(%__MODULE__{} = fake, messages),
+    do: Deliveries.release(fake, List.wrap(messages))
 
   @doc """
   Simulates the sender editing a message returned by `deliver/4`, including a media
@@ -462,11 +510,29 @@ defmodule Telixir.Test.Fake do
 
   @doc """
   Fails if the client sends anything to `to` within `:timeout` ms (default 100) that no
-  assertion took.
+  assertion took. With a pattern instead of options, only a message that matches it fails: see
+  `refute_sent/4`.
   """
-  @spec refute_sent(t(), chat(), keyword()) :: :ok
-  def refute_sent(%__MODULE__{} = fake, to, opts \\ []),
+  @spec refute_sent(t(), chat(), keyword() | expected()) :: :ok
+  def refute_sent(fake, to, opts \\ [])
+
+  def refute_sent(%__MODULE__{} = fake, to, opts) when is_list(opts),
     do: Assertions.refute_sent(fake, to, opts)
+
+  def refute_sent(%__MODULE__{} = fake, to, pattern),
+    do: Assertions.refute_sent(fake, to, pattern, [])
+
+  @doc """
+  Fails if the client sends `to` a message matching `pattern` (as in `assert_sent/4`) within
+  `:timeout` ms (default 100), or sent one that no assertion took. Other messages are fine, and
+  stay for the next assertions.
+
+      Telixir.Test.Fake.assert_sent(fake, "@ana", "Offer saved")
+      Telixir.Test.Fake.refute_sent(fake, "@ana", ~r/rejected/, timeout: 500)
+  """
+  @spec refute_sent(t(), chat(), expected(), keyword()) :: :ok
+  def refute_sent(%__MODULE__{} = fake, to, pattern, opts),
+    do: Assertions.refute_sent(fake, to, pattern, opts)
 
   @doc """
   Waits for the client to answer a button press (`Telixir.answer/3`) with `expected` text (a
@@ -484,8 +550,4 @@ defmodule Telixir.Test.Fake do
   @spec refute_answered(t(), keyword()) :: :ok
   def refute_answered(%__MODULE__{} = fake, opts \\ []),
     do: Assertions.refute_answered(fake, opts)
-
-  defp message_id(nil), do: nil
-  defp message_id(%Telixir.Message{id: id}), do: id
-  defp message_id(id) when is_integer(id), do: id
 end

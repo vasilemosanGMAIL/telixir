@@ -86,20 +86,14 @@ defmodule Telixir.Test.Actions do
   def send_files!(%Chat{} = chat, files, opts \\ []) when is_list(files),
     do: send_media!(chat, :document, files, opts)
 
-  # On a fake, each file is its own message (the fake has no albums); the caption goes on the
-  # first.
   defp send_media!(%Chat{fake: {fake, user}} = chat, kind, files, opts) do
     request_opts = Chat.request_options(chat, opts)
     opts = validate_media!(kind, files, request_opts)
     count = length(files)
     :ok = Chat.record(chat, {:sent, "(#{count} #{kind}#{if count > 1, do: "s"})"})
 
-    messages =
-      for {file, index} <- Enum.with_index(files) do
-        caption = if index == 0, do: opts[:caption]
-        Fake.deliver(fake, user, fake_content(kind, file), caption: caption)
-      end
-
+    contents = for file <- files, do: fake_content(kind, file)
+    messages = fake_media(fake, user, contents, caption: opts[:caption])
     :ok = Chat.track(chat, messages)
     messages
   end
@@ -115,6 +109,9 @@ defmodule Telixir.Test.Actions do
     :ok = Chat.track(chat, messages)
     messages
   end
+
+  defp fake_media(fake, user, [content], opts), do: [Fake.deliver(fake, user, content, opts)]
+  defp fake_media(fake, user, album, opts), do: Fake.deliver_album(fake, user, album, opts)
 
   # The options the live call would check, so a test that runs on a fake fails the same way.
   defp validate_media!(kind, [_file], opts), do: MediaOptions.validate!(opts, kind)

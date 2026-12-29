@@ -143,6 +143,8 @@ defmodule Telixir.Test.CaseFakeTest do
     assert %Telixir.CallbackAnswer{text: nil} = click!(more, "Later")
     assert %Telixir.CallbackAnswer{text: nil} = assert_answer(chat, nil)
     assert %Telixir.CallbackAnswer{text: "Saved"} = click!(more, "House")
+    assert_raise ArgumentError, ~r/got a function/, fn -> assert_answer(chat, & &1.text) end
+    assert transcript(chat) =~ "Saved"
     assert %Telixir.CallbackAnswer{text: "Saved"} = assert_answer(chat, "Sav")
   end
 

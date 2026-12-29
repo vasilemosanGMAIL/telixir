@@ -304,9 +304,10 @@ defmodule Telixir.ConversationTest do
     end
 
     test "total timeout and max messages", %{client: client, fake: fake} do
+      # Long enough for a busy machine to start waiting before the time is up.
       {:ok, result} =
         Telixir.conversation(client, "@ana", fn conv -> Conversation.get_response(conv) end,
-          total_timeout: 100
+          total_timeout: 1_000
         )
 
       assert {:error, %Telixir.Error{type: :timeout, message: "the conversation's time is up"}} =

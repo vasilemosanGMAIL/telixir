@@ -25,6 +25,19 @@ test "answers /start" do
 end
 ```
 
+The test can also choose the order in which messages arrive, to reproduce a race. Here the photo
+without text comes before the one with the album's caption:
+
+```elixir
+[with_text, plain] =
+  Telixir.Test.Fake.deliver_album(fake, "@ana", [:photo, :photo], caption: "3 rooms", hold: true)
+
+Telixir.Test.Fake.release(fake, plain)
+Telixir.Test.Fake.release(fake, with_text)
+Telixir.Test.Fake.assert_sent(fake, "@ana", "Offer saved")
+Telixir.Test.Fake.refute_sent(fake, "@ana", ~r/no description/)
+```
+
 ## Live
 
 ```elixir
@@ -95,13 +108,21 @@ Conversation with @my_support_bot, oldest first:
    then log it in once:
 
    ```sh
-   MIX_ENV=test mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.3.0"} in your deps
-   MIX_ENV=test mix telixir.login agent --phone    # or by phone number and code
+   mix telixir.login agent            # QR code; needs {:eqrcode, "~> 0.3.0"} in your deps
+   mix telixir.login agent --phone    # or by phone number and code
    ```
 
-   `MIX_ENV=test` because the dependency is `only: :test`: in the dev environment, Mix doesn't know
-   the task. In PowerShell, run `$env:MIX_ENV = "test"` first. If your dependency is `only: :dev`,
-   put the config in `config/dev.exs` and use `MIX_ENV=dev`.
+   Run it in the Mix environment of your choice (dev, test, uat...). That environment must have
+   both the dependency (its `only:` option) and the account's config (`config/uat.exs` for uat,
+   say): without the dependency, Mix doesn't know the task. Name the environment once, in your
+   project's `mix.exs`:
+
+   ```elixir
+   def cli, do: [preferred_envs: ["telixir.login": :test]]
+   ```
+
+   A `MIX_ENV` that's set still wins, so `MIX_ENV=uat mix telixir.login agent` uses uat (in
+   PowerShell, run `$env:MIX_ENV = "uat"` first). In an umbrella, it goes in the root `mix.exs`.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in
@@ -225,7 +246,9 @@ Good to know:
   so the XML stays valid. CI keeps the report with the run, so send only fake data in tests:
   no real names or phone numbers.
 - **One live run at a time per account.** Two runs talking to the same bot as the same user would
-  read each other's replies.
+  read each other's replies, so a second one with the same session file stops at once and says
+  which process has it. It can't know about the account's use on a phone, or with a copy of the
+  session elsewhere.
 
 ## What a test gets
 
@@ -236,7 +259,11 @@ Good to know:
 - `send!/3`, `send_photos!/3`, `send_files!/3`: send, recorded in the transcript.
 - `assert_reply/3`: the bot's next message, matching a regex, a substring or a function;
   `skip:` lets other messages come first, `timeout:` waits longer for slow steps.
-- `refute_reply/2` (`timeout:`), `assert_edit/3`, `click!/3` (inline buttons and reply
+- `assert_replies/3`: several replies in order, with others between; `refute:` names one that must
+  not come.
+- `refute_reply/3`: no reply matching a pattern within `timeout:`, though others may come, and
+  `refute_reply/2` (`timeout:`): no reply at all.
+- `assert_edit/3`, `click!/3` (inline buttons and reply
   keyboards), `assert_answer/2` (the answer to a pressed button).
 - `fake: [handlers: [MyApp.Bot]]` runs the same tests offline on a `Telixir.Test.Fake`, with no
   account and no tag (`async: true` allowed); see `Telixir.Test.Case`.

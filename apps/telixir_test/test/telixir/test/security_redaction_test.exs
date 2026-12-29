@@ -28,6 +28,24 @@ defmodule Telixir.Test.SecurityRedactionTest do
     assert %{events: [%{text: "[masked]"}]} = Chat.export_transcript(chat, format: :map)
   end
 
+  test "a failure's reason is masked before it's shortened and escaped", %{chat: chat} do
+    # Cut at 300 characters, or with its newline escaped, a redactor wouldn't know it.
+    mask = &String.replace(&1, ~r/\+40\d{9}|SECRET\nNAME/, "[masked]")
+    masked = %{chat | redact: mask}
+
+    for text <- [String.duplicate("x", 292) <> "+40700112233", "SECRET\nNAME"] do
+      message = %Telixir.Message{id: 1, chat_id: 2, text: text}
+      described = Chat.describe(masked, message)
+      assert described =~ "[masked"
+      refute described =~ "+40"
+      refute described =~ "NAME"
+    end
+
+    broken = %{chat | redact: fn _text -> raise "no" end}
+    message = %Telixir.Message{id: 1, chat_id: 2, text: @marker}
+    assert Chat.describe(broken, message) =~ "details omitted"
+  end
+
   test "an export redactor adds masking and cannot remove the case policy", %{chat: chat} do
     send!(chat, @marker)
     identity = fn text -> text end
