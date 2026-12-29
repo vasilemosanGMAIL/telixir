@@ -44,7 +44,8 @@ here. They're released together, under one version.
   waits for a message.
 - **`telixir_test`'s errors leave the Mix environment to you.** The login command they give no longer
   starts with the running environment (`MIX_ENV=dev`): log in from dev, test, uat or any other that
-  has the package and the account's config.
+  has the package and the account's config. The README shows how to name it once, with Mix's
+  `preferred_envs`.
 
 ## 0.3.3 — 2026-12-28
 

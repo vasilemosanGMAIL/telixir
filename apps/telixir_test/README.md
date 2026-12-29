@@ -112,10 +112,17 @@ Conversation with @my_support_bot, oldest first:
    mix telixir.login agent --phone    # or by phone number and code
    ```
 
-   Run it in the Mix environment of your choice (dev, test, uat...), by setting `MIX_ENV`:
-   `MIX_ENV=test mix telixir.login agent`, or in PowerShell `$env:MIX_ENV = "test"` first. That
-   environment must have both the dependency (its `only:` option) and the account's config
-   (`config/uat.exs` for uat, say): without the dependency, Mix doesn't know the task.
+   Run it in the Mix environment of your choice (dev, test, uat...). That environment must have
+   both the dependency (its `only:` option) and the account's config (`config/uat.exs` for uat,
+   say): without the dependency, Mix doesn't know the task. Name the environment once, in your
+   project's `mix.exs`:
+
+   ```elixir
+   def cli, do: [preferred_envs: ["telixir.login": :test]]
+   ```
+
+   A `MIX_ENV` that's set still wins, so `MIX_ENV=uat mix telixir.login agent` uses uat (in
+   PowerShell, run `$env:MIX_ENV = "uat"` first). In an umbrella, it goes in the root `mix.exs`.
 
    The session stays outside the project: the task refuses a path git would commit.
 5. **Keep it out of plain `mix test`** with `ExUnit.start(exclude: [:telegram_e2e])` in

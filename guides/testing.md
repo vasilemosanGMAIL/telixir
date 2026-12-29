@@ -7,8 +7,13 @@ real one, by hand. Add it for tests only:
 {:telixir_test, "~> 0.3.0", only: :test}
 ```
 
-The environment is your choice (`only: [:dev, :test, :uat]`, say). Its Mix task, `mix telixir.login`, exists
-only in those: with `only: :test`, run `MIX_ENV=test mix telixir.login agent`.
+The environment is your choice (`only: [:dev, :test, :uat]`, say). Its Mix task, `mix telixir.login`,
+exists only in those. Name the one to log in from in your project's `mix.exs`, or set `MIX_ENV`, which
+wins over it:
+
+```elixir
+def cli, do: [preferred_envs: ["telixir.login": :test]]
+```
 
 ## Offline, with a fake Telegram
 

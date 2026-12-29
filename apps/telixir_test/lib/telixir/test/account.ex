@@ -88,7 +88,8 @@ defmodule Telixir.Test.Account do
 
       :error ->
         {:error,
-         "no Telixir.Test account #{inspect(account)}; configured: #{inspect(Keyword.keys(all()))}"}
+         "no Telixir.Test account #{inspect(account)}; configured in this Mix environment: " <>
+           inspect(Keyword.keys(all()))}
     end
   end
 

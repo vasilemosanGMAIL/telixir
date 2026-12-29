@@ -9,7 +9,10 @@ defmodule Mix.Tasks.Telixir.Login do
       mix telixir.login agent --phone    # by phone number and code
 
   Run it in the Mix environment of your choice (`MIX_ENV`: dev, test, uat...), as long as that one
-  has the package and the account's config. With `only: :test`, that's `MIX_ENV=test`.
+  has the package and the account's config. To not set `MIX_ENV` every time, name it once in
+  your project's `mix.exs`; a `MIX_ENV` that's set still wins:
+
+      def cli, do: [preferred_envs: ["telixir.login": :test]]
 
   The account is one of `config :telixir_test, accounts: [...]` (`default` when none is named).
   `TG_API_ID`, `TG_API_HASH` and `TG_SESSION_KEY` must be set (see `Telixir.Test.Account`). Run it
@@ -44,7 +47,10 @@ defmodule Mix.Tasks.Telixir.Login do
 
     case Enum.find(configured, &(Atom.to_string(&1) == name)) do
       nil ->
-        Mix.raise("no Telixir.Test account #{inspect(name)}; configured: #{inspect(configured)}")
+        Mix.raise(
+          "no Telixir.Test account #{inspect(name)}; configured in this Mix environment: " <>
+            inspect(configured)
+        )
 
       account ->
         account
