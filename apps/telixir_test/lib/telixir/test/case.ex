@@ -54,6 +54,12 @@ defmodule Telixir.Test.Case do
       (`ExUnit.start(exclude: [:telegram_e2e])`) and run it with
       `mix test --only telegram_e2e`
     * runs the module's tests one after another
+    * takes the account's session for this run: a second run with the same session file, from
+      another terminal, fails at once and says so, since two would read each other's replies.
+      The lock ends with the run, even one that's killed (but one killed in a container that
+      shares the session's folder leaves a file to delete: the error names it). Computers
+      or containers that share the folder need different host names. It can't know
+      about the account's use on a phone, or from a copy of the session elsewhere
     * once per module, starts the account's client from its saved session and checks, with a
       request to Telegram, that it's still logged in (if not, the error has the
       `mix telixir.login` command to run) and that the chat exists; then the `:ready` check

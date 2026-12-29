@@ -6,7 +6,8 @@ defmodule Telixir.Test.Fake.EditStateTest do
   setup do
     initial = Telegram.new(%{id: 100, first_name: "Bot", username: "bot", bot?: true}, 1)
     {actor, known} = Telegram.user(initial, "@ana")
-    {_updates, message, state} = Telegram.deliver(known, actor, "original", [])
+    {message, composed} = Telegram.compose(known, actor, "original", [])
+    {_updates, state} = Telegram.release(composed, message.id)
     %{state: state, actor: actor.id, target: %{id: message.id, chat_id: actor.id}}
   end
 

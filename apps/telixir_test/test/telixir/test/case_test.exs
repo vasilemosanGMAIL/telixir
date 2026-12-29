@@ -30,6 +30,44 @@ defmodule Telixir.Test.CaseTest do
     assert :ok = refute_reply(chat, timeout: 200)
   end
 
+  test "a sequence, with others between, and no rejection", %{chat: chat} do
+    fake = Suite.get(:agent)
+    say = fn texts -> for text <- texts, do: FakeTelegram.incoming(fake, 7, text) end
+
+    say.(["Received", "tip", "Confirmed", "Viewing on Monday"])
+
+    assert [%Telixir.Message{text: "Received"}, %Telixir.Message{text: "Confirmed"}] =
+             assert_replies(chat, ["Received", ~r/Confirmed/], refute: ~r/Rejected/)
+
+    assert [%Telixir.Message{text: "Viewing on Monday"}] =
+             refute_reply(chat, ~r/Rejected/, timeout: 300)
+
+    assert transcript(chat) =~
+             ~s(← "Received"\n  ← "tip"\n  ← "Confirmed"\n  ← "Viewing on Monday")
+
+    say.(["Received", "Rejected: no photo"])
+
+    refuted =
+      assert_raise ExUnit.AssertionError, fn ->
+        assert_replies(chat, ["Received", "Confirmed"], refute: ~r/Rejected/)
+      end
+
+    assert refuted.message =~ ~s(expected no reply matching ~r/Rejected/, got: "Rejected: no)
+
+    say.(["tip", "Rejected again"])
+
+    late =
+      assert_raise ExUnit.AssertionError, fn ->
+        refute_reply(chat, ~r/Rejected/, timeout: 60_000)
+      end
+
+    assert late.message =~ ~s(← "tip"\n  ← "Rejected again")
+
+    assert_raise ExUnit.AssertionError, ~r/no reply matching "Confirmed" within 100 ms/, fn ->
+      assert_replies(chat, ["Confirmed"], timeout: 100)
+    end
+  end
+
   test "photos and files, one or several", %{chat: chat} do
     photo = {:binary, :crypto.strong_rand_bytes(2_000), "room.jpg"}
     file = {:binary, "a,b\n", "data.csv"}
@@ -102,6 +140,8 @@ defmodule Telixir.Test.CaseTest do
     for {check, text} <- [
           {fn -> assert_reply(chat, "x") end, "waiting for a reply failed"},
           {fn -> refute_reply(chat, timeout: 100) end, "waiting failed"},
+          {fn -> refute_reply(chat, "x", timeout: 100) end, "waiting for a reply failed"},
+          {fn -> assert_replies(chat, ["x"]) end, "waiting for a reply failed"},
           {fn -> assert_edit(chat, "x") end, "waiting for an edit failed"},
           {fn -> send!(chat, "x") end, "sending a message failed"},
           {fn -> send_photos!(chat, [{:binary, "p", "p.jpg"}]) end, "sending photos failed"}

@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Telixir.Login do
   def run(args) do
     {opts, names} = OptionParser.parse!(args, strict: [phone: :boolean])
     Mix.Task.run("app.config")
-    {:ok, _apps} = Application.ensure_all_started(:telixir)
+    {:ok, _apps} = Application.ensure_all_started(:telixir_test)
     account = account(names)
     method = if opts[:phone], do: :phone, else: :qr
 

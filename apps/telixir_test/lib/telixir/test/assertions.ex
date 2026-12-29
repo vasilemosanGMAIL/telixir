@@ -11,6 +11,8 @@ defmodule Telixir.Test.Assertions do
       assert_reply(chat, ~r/Choose the type/)
       assert_reply(chat, "Submitted", timeout: 60_000, skip: 1)
       assert_answer(chat, "Saved")
+      assert_replies(chat, [~r/Received/, ~r/Confirmed/], refute: ~r/Rejected/)
+      refute_reply(chat, ~r/Rejected/, timeout: 2_000)
       refute_reply(chat, timeout: 2_000)
 
   A pattern is a regex or a string (contained in the message's text, `""` for none), or a
@@ -25,7 +27,7 @@ defmodule Telixir.Test.Assertions do
   alias Telixir.Test.Chat
   alias Telixir.Test.Fake
   alias Telixir.Test.Match
-  alias Telixir.Test.Transcript
+  alias Telixir.Test.Replies
 
   @typedoc "What a message must match (see `Telixir.Test.Match`)."
   @type pattern :: Match.pattern()
@@ -40,6 +42,7 @@ defmodule Telixir.Test.Assertions do
   @spec assert_reply(Chat.t(), pattern(), keyword()) :: Telixir.Message.t()
   def assert_reply(%Chat{} = chat, pattern, opts \\ []) do
     opts = Keyword.validate!(opts, timeout: chat.timeout, skip: 0)
+    pattern = Match.check!(pattern, chat.redact)
     timeout = opts[:timeout]
     skip = opts[:skip]
 
@@ -72,7 +75,7 @@ defmodule Telixir.Test.Assertions do
           true ->
             Chat.fail!(
               chat,
-              "expected a reply matching #{describe(pattern)}, got: #{Transcript.describe(message)}"
+              "expected a reply matching #{describe(pattern)}, got: #{Chat.describe(chat, message)}"
             )
         end
 
@@ -85,11 +88,46 @@ defmodule Telixir.Test.Assertions do
   end
 
   @doc """
-  Checks that no message arrives within `:timeout` ms (default 1 s live, 100 ms on a fake,
-  where the bot answers at once).
+  Waits for messages matching `patterns`, in that order, and returns them, one per pattern.
+  Other messages may come before, between them (unlike `assert_reply/3`, which counts them with
+  `:skip`): all are read, and the transcript has them.
+
+      [_received, confirmed] =
+        assert_replies(chat, [~r/Received/, ~r/Confirmed/], refute: ~r/Rejected/)
+
+  Each message counts for one pattern at most. Options: `:timeout` (ms, for all of them; default
+  the chat's), `:refute` (a pattern no message may match until the last one arrives: one that
+  does fails the test at once). For what comes after, use `refute_reply/3`.
   """
-  @spec refute_reply(Chat.t(), keyword()) :: :ok
+  @spec assert_replies(Chat.t(), [pattern(), ...], keyword()) :: [Telixir.Message.t(), ...]
+  def assert_replies(%Chat{} = chat, [_first | _rest] = patterns, opts \\ []),
+    do: Replies.sequence(chat, patterns, opts)
+
+  @doc """
+  Checks that no message matching `pattern` arrives within `:timeout` ms (default 1 s live, 100 ms
+  on a fake). Others may: "after the confirmation, no rejection" is
+
+      assert_reply(chat, ~r/Confirmed/)
+      refute_reply(chat, ~r/Rejected/, timeout: 5_000)
+
+  It waits the whole `:timeout`, and returns the messages that came, oldest first. They're read:
+  a later `assert_reply/3` waits for the ones after them. The transcript has them all. Edits
+  aren't checked, nor are messages still unread when the time is up: give a bot that sends many
+  a longer `:timeout`.
+  """
+  @spec refute_reply(Chat.t(), pattern(), keyword()) :: [Telixir.Message.t()]
+  def refute_reply(%Chat{} = chat, pattern, opts), do: Replies.refute(chat, pattern, opts)
+
+  @doc """
+  Checks that no message at all arrives within `:timeout` ms (default 1 s live, 100 ms on a fake,
+  where the bot answers at once). With a pattern instead of options, only a message that matches
+  it fails: see `refute_reply/3`.
+  """
+  @spec refute_reply(Chat.t(), keyword() | pattern()) :: :ok | [Telixir.Message.t()]
   def refute_reply(chat, opts \\ [])
+
+  def refute_reply(%Chat{} = chat, pattern) when not is_list(pattern),
+    do: refute_reply(chat, pattern, [])
 
   def refute_reply(%Chat{fake: {fake, user}} = chat, opts) do
     timeout = Keyword.validate!(opts, timeout: 100)[:timeout]
@@ -102,7 +140,7 @@ defmodule Telixir.Test.Assertions do
     case Telixir.Conversation.get_response(chat.conversation, timeout: max(timeout, 1)) do
       {:ok, message} ->
         :ok = Chat.record(chat, {:received, message})
-        Chat.fail!(chat, "expected no reply, got: #{Transcript.describe(message)}")
+        Chat.fail!(chat, "expected no reply, got: #{Chat.describe(chat, message)}")
 
       {:error, %Telixir.Error{type: :timeout}} ->
         :ok
@@ -119,6 +157,7 @@ defmodule Telixir.Test.Assertions do
   @spec assert_edit(Chat.t(), pattern(), keyword()) :: Telixir.Message.t()
   def assert_edit(%Chat{} = chat, pattern, opts \\ []) do
     opts = Keyword.validate!(opts, [:message, timeout: chat.timeout])
+    pattern = Match.check!(pattern, chat.redact)
     timeout = opts[:timeout]
 
     case chat.fake do
@@ -157,7 +196,7 @@ defmodule Telixir.Test.Assertions do
       else:
         Chat.fail!(
           chat,
-          "expected an edit matching #{describe(pattern)}, got: #{Transcript.describe(message)}"
+          "expected an edit matching #{describe(pattern)}, got: #{Chat.describe(chat, message)}"
         )
   end
 
@@ -182,6 +221,9 @@ defmodule Telixir.Test.Assertions do
   """
   @spec assert_answer(Chat.t(), String.t() | Regex.t() | nil) :: Telixir.CallbackAnswer.t()
   def assert_answer(%Chat{} = chat, expected) do
+    # Before the match, which runs in the transcript's process.
+    :ok = Match.check_text!(expected)
+
     case Chat.take_answer(chat, &Match.text?(&1.text, expected)) do
       %Telixir.CallbackAnswer{} = answer ->
         answer

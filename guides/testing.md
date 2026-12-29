@@ -35,6 +35,32 @@ sends a contact), edits, deletions, pins, `messages.getMessages`, and Telegram's
 refusals (`MESSAGE_NOT_MODIFIED`, `QUERY_ID_INVALID`, ...). A method it doesn't fake answers
 `METHOD_NOT_FAKED` and logs a warning naming it.
 
+### Albums, and what arrives first
+
+`deliver_album/4` sends several photos or documents with one `album_id`, each its own message. With
+`hold: true`, they arrive when the test calls `release/2`, in the order it chooses. A race that a live
+run shows now and then becomes a test that shows it every time:
+
+```elixir
+test "an album's text may come after its other photos" do
+  fake = Telixir.Test.Fake.start(handlers: [MyApp.ShopBot])
+
+  [with_text, plain] =
+    Telixir.Test.Fake.deliver_album(fake, "@ana", [:photo, :photo],
+      caption: "3 rooms, 500 EUR",
+      hold: true
+    )
+
+  Telixir.Test.Fake.release(fake, plain)
+  Telixir.Test.Fake.release(fake, with_text)
+
+  Telixir.Test.Fake.assert_sent(fake, "@ana", "Offer saved")
+  Telixir.Test.Fake.refute_sent(fake, "@ana", ~r/no description/)
+end
+```
+
+Messages delivered without `:hold` arrive at once.
+
 ### What the fake doesn't cover
 
 - History and chat lists (`messages.getHistory`, `messages.getDialogs`), downloads, forwards and
@@ -45,9 +71,23 @@ refusals (`MESSAGE_NOT_MODIFIED`, `QUERY_ID_INVALID`, ...). A method it doesn't 
 ## Live, with a real account
 
 `use Telixir.Test.Case` drives a real bot from a real account. Run it yourself before a
-release, not in CI: it needs a session that is a full login to the account, and two runs at once
-would read each other's messages. The setup is in the
+release, not in CI: it needs a session that is a full login to the account. Two runs at once
+would read each other's messages, so a second run with the same session file, on the same machine,
+stops at once and says which process has it. The setup is in the
 [`telixir_test` README](https://github.com/vasilemosanGMAIL/telixir/blob/main/apps/telixir_test/README.md).
+
+### Sequences, and replies that must not come
+
+These work live and on a fake. Other messages may come between, and the transcript has them all:
+
+```elixir
+send!(chat, "/submit")
+assert_replies(chat, [~r/Received/, ~r/Confirmed/], refute: ~r/Rejected/, timeout: 60_000)
+refute_reply(chat, ~r/Rejected/, timeout: 5_000)
+```
+
+`refute_reply/3` waits its whole `:timeout` and returns the other messages that came. Without a
+pattern, `refute_reply/2` allows none.
 
 ### Live test pacing and teardown
 

@@ -1,12 +1,14 @@
 defmodule Telixir.Test.Fake.Telegram do
   @moduledoc """
   What `Telixir.Test.Fake` answers, as pure functions over its state: the account, the users and
-  basic groups it knows, the account's message ids (which follow its `pts`, as in private
-  chats and basic groups), the messages in its chats, what the client sent, edited, deleted,
-  pinned and answered, and which of those a test's assertions took.
+  basic groups it knows, the account's message ids and `pts`, the messages in its chats, what
+  the client sent, edited, deleted, pinned and answered, and which of those a test's
+  assertions took.
 
-  `handle/2` answers one API request, `deliver/4` and `press/5` build the updates a test
-  pushes. Like Telegram, it refuses an edit that changes nothing (`MESSAGE_NOT_MODIFIED`)
+  `handle/2` answers one API request. `compose/4` and `compose_album/4` make a user's messages
+  and `release/2` the update that delivers one: a message gets its id when it's composed and
+  its `pts` when it's released, so a test can deliver in any order without a gap for the
+  client. `press/5` builds a button press. Like Telegram, it refuses an edit that changes nothing (`MESSAGE_NOT_MODIFIED`)
   and a second answer to one button press (`QUERY_ID_INVALID`). Chat ids are Bot API style:
   a user's id, a basic group's negative id, or a supergroup's (`Telixir.Test.Fake.Channels`).
   Members of groups are `Telixir.Test.Fake.Members`; their requests and the bot's command menus go
@@ -32,6 +34,8 @@ defmodule Telixir.Test.Fake.Telegram do
     groups: %{},
     titles: %{},
     pts: 0,
+    last_id: 0,
+    held: MapSet.new(),
     next_user: @first_user_id,
     next_group: @first_group_id,
     messages: %{},
@@ -88,6 +92,8 @@ defmodule Telixir.Test.Fake.Telegram do
           groups: %{pos_integer() => group()},
           titles: %{String.t() => pos_integer()},
           pts: non_neg_integer(),
+          last_id: non_neg_integer(),
+          held: MapSet.t(integer()),
           next_user: integer(),
           next_group: pos_integer(),
           messages: %{integer() => map()},
@@ -243,12 +249,13 @@ defmodule Telixir.Test.Fake.Telegram do
   end
 
   @doc """
-  A new message from `from` to the account, with `opts`: `:reply_to` (an id), `:chat_id` (a
-  group's, Bot API style; default the private chat with `from`) and `:caption` (for a photo
-  or document). Returns the updates to push, the TL message and the new state.
+  A new message from `from` to the account, held until `release/2`, with `opts`: `:reply_to`
+  (an id), `:chat_id` (a group's, Bot API style; default the private chat with `from`),
+  `:caption` (for a photo or document) and `:grouped_id` (its album's). Returns the TL message
+  and the new state.
   """
-  @spec deliver(t(), user(), content(), keyword()) :: {map(), map(), t()}
-  def deliver(state, from, content, opts) do
+  @spec compose(t(), user(), content(), keyword()) :: {map(), t()}
+  def compose(state, from, content, opts) do
     chat_id = opts[:chat_id] || from.id
     member = postable!(state, chat_id, from)
     {text, media, with_media} = content(member, from, content, opts[:caption] || "")
@@ -262,12 +269,42 @@ defmodule Telixir.Test.Fake.Telegram do
         out?: false,
         text: text,
         media: media,
-        reply_to: opts[:reply_to]
+        reply_to: opts[:reply_to],
+        grouped_id: opts[:grouped_id]
       })
 
-    {update, moved} = new_update(next, message)
-    %{users: users, chats: chats} = entities(moved, [message])
-    {Objects.updates([update], users, chats), message, put_message(moved, message)}
+    {message, put_message(%{next | held: MapSet.put(next.held, id)}, message)}
+  end
+
+  @doc """
+  An album from `from`: a held message per `{content, caption}` of `items`, all with one
+  `grouped_id`. Takes `compose/4`'s `:chat_id` and `:reply_to`.
+  """
+  @spec compose_album(t(), user(), [{content(), String.t() | nil}], keyword()) :: {[map()], t()}
+  def compose_album(state, from, items, opts) do
+    {grouped_id, _state} = new_id(state, opts[:chat_id] || from.id)
+
+    Enum.map_reduce(items, state, fn {content, caption}, acc ->
+      compose(acc, from, content, [caption: caption, grouped_id: grouped_id] ++ opts)
+    end)
+  end
+
+  @doc """
+  The updates that deliver held message `id`, as it is now (its sender may have edited it).
+  Raises `ArgumentError` for a message that isn't held.
+  """
+  @spec release(t(), integer()) :: {map(), t()}
+  def release(state, id) do
+    unless MapSet.member?(state.held, id) do
+      raise ArgumentError,
+            "Telixir.Test.Fake.release/2: message #{id} isn't held: it was released already, " <>
+              "deleted, or delivered without hold: true"
+    end
+
+    message = Map.fetch!(state.messages, id)
+    {update, next} = new_update(%{state | held: MapSet.delete(state.held, id)}, message)
+    %{users: users, chats: chats} = entities(next, [message])
+    {Objects.updates([update], users, chats), next}
   end
 
   # A group's poster joins it first, unless they're banned or may not send there.
@@ -308,7 +345,7 @@ defmodule Telixir.Test.Fake.Telegram do
 
   defp content(_state, _from, content, _caption) do
     raise ArgumentError,
-          "Telixir.Test.Fake.deliver/4 can't send #{inspect(content)}: give a text, :photo, " <>
+          "Telixir.Test.Fake can't send #{inspect(content)}: give a text, :photo, " <>
             "{:document, file_name}, {:contact, phone} or {:location, latitude, longitude}"
   end
 
@@ -374,7 +411,7 @@ defmodule Telixir.Test.Fake.Telegram do
       do: {true, %{state | media: Media.save_part(state.media, id, part, bytes)}}
 
   def handle(%{_: :"messages.readHistory"}, state) do
-    {pts, next} = next_id(state)
+    {pts, next} = next_pts(state)
     {Objects.affected(pts, 1), next}
   end
 
@@ -405,9 +442,12 @@ defmodule Telixir.Test.Fake.Telegram do
       message = outgoing(state, request, {id, chat_id}, %{text: request.message})
       recorded = record(put_message(next, message), :sent, message)
 
-      if Channels.chat?(chat_id),
-        do: sent_updates([{request.random_id, message}], recorded),
-        else: {Objects.short_sent(id), recorded}
+      if Channels.chat?(chat_id) do
+        sent_updates([{request.random_id, message}], recorded)
+      else
+        {pts, moved} = next_pts(recorded)
+        {Objects.short_sent(id, pts), moved}
+      end
     end
   end
 
@@ -429,7 +469,8 @@ defmodule Telixir.Test.Fake.Telegram do
 
   defp sent_album(%{multi_media: items} = request, state) do
     with {:ok, chat_id} <- chat_id(state, request.peer) do
-      grouped_id = state.pts + 1
+      # Its first message's id: no other album has it.
+      {grouped_id, _state} = new_id(state, chat_id)
       context = {request, chat_id, grouped_id}
       result = Enum.reduce_while(items, {[], state}, &album_item(&1, &2, context))
       album_answer(result)
@@ -465,17 +506,26 @@ defmodule Telixir.Test.Fake.Telegram do
     {Objects.updates(updates, users, chats), next}
   end
 
-  # A supergroup's messages have their own ids and pts; others follow the account's pts.
+  # A supergroup's messages have their own ids and pts. The others' ids follow the account's
+  # pts, and move ahead of it only while messages are held.
   defp new_id(state, chat_id) do
-    if Channels.chat?(chat_id), do: Channels.next_message_id(state), else: next_id(state)
+    if Channels.chat?(chat_id) do
+      Channels.next_message_id(state)
+    else
+      id = max(state.pts, state.last_id) + 1
+      {id, %{state | last_id: id}}
+    end
   end
 
   defp new_update(state, message) do
     chat_id = Objects.chat_id(message.peer_id)
 
-    if Channels.chat?(chat_id),
-      do: Channels.message_update(state, :new, message, chat_id),
-      else: {%{_: :updateNewMessage, message: message, pts: message.id, pts_count: 1}, state}
+    if Channels.chat?(chat_id) do
+      Channels.message_update(state, :new, message, chat_id)
+    else
+      {pts, next} = next_pts(state)
+      {%{_: :updateNewMessage, message: message, pts: pts, pts_count: 1}, next}
+    end
   end
 
   defp edit_update(state, message) do
@@ -484,7 +534,7 @@ defmodule Telixir.Test.Fake.Telegram do
     if Channels.chat?(chat_id) do
       Channels.message_update(state, :edit, message, chat_id)
     else
-      {pts, next} = next_id(state)
+      {pts, next} = next_pts(state)
       {%{_: :updateEditMessage, message: message, pts: pts, pts_count: 1}, next}
     end
   end
@@ -594,6 +644,7 @@ defmodule Telixir.Test.Fake.Telegram do
     do: %{
       state
       | messages: Map.drop(state.messages, ids),
+        held: MapSet.difference(state.held, MapSet.new(ids)),
         deleted: Enum.reverse(ids, state.deleted)
     }
 
@@ -622,7 +673,7 @@ defmodule Telixir.Test.Fake.Telegram do
     if Channels.chat?(chat_id) do
       Channels.pin_update(state, chat_id, id, pinned?)
     else
-      {pts, next} = next_id(state)
+      {pts, next} = next_pts(state)
 
       update = %{
         _: :updatePinnedMessages,
@@ -700,9 +751,9 @@ defmodule Telixir.Test.Fake.Telegram do
 
   defp peer_invalid(state), do: {{:error, 400, "PEER_ID_INVALID"}, state}
 
-  defp next_id(state) do
-    id = state.pts + 1
-    {id, %{state | pts: id}}
+  defp next_pts(state) do
+    pts = state.pts + 1
+    {pts, %{state | pts: pts}}
   end
 
   defp put_message(state, message),

@@ -29,6 +29,7 @@ defmodule Telixir.Test.Fake.Assertions do
           Telixir.Message.t()
   def assert_message(fake, kind, {to, expected}, opts) do
     opts = Keyword.validate!(opts, [:skip, timeout: @default_timeout])
+    expected = Match.check!(expected)
     wanted = {View.chat_id(fake, to), to, expected, opts[:skip]}
     deadline = deadline(opts)
     watching(fake, fn -> await_message(fake, kind, wanted, deadline) end)
@@ -92,6 +93,57 @@ defmodule Telixir.Test.Fake.Assertions do
     deadline = deadline(opts)
     found = fn -> View.untaken(fake, :sent, chat_id) end
     watching(fake, fn -> await_nothing(fake, found, deadline, to) end)
+  end
+
+  @doc "See `Telixir.Test.Fake.refute_sent/4`."
+  @spec refute_sent(View.fake(), term(), Match.pattern(), keyword()) :: :ok
+  def refute_sent(fake, to, pattern, opts) do
+    pattern = Match.check!(pattern)
+    opts = Keyword.validate!(opts, timeout: @refute_timeout)
+    chat_id = View.chat_id(fake, to)
+    deadline = deadline(opts)
+    watching(fake, fn -> await_no_match(fake, chat_id, {to, pattern}, deadline) end)
+  end
+
+  defp await_no_match(fake, chat_id, {to, pattern} = unwanted, deadline) do
+    :ok = crashes!(fake)
+    found = View.untaken(fake, :sent, chat_id)
+
+    case find(found, pattern, nil) do
+      {:ok, _seq, _message, _before} ->
+        flunk(
+          "expected no message sent to #{inspect(to)} matching #{inspect(pattern)}, " <>
+            "got #{texts(found)}"
+        )
+
+      :none ->
+        if wait?(deadline), do: await_no_match(fake, chat_id, unwanted, deadline), else: :ok
+    end
+  end
+
+  @doc """
+  The next message the client sends to `to` that no assertion took, and takes it; `nil` when
+  none comes before `timeout` ms. For the
+  assertions that read a chat in order (`Telixir.Test.Assertions.assert_replies/3`).
+  """
+  @spec next_sent(View.fake(), term(), non_neg_integer()) :: Telixir.Message.t() | nil
+  def next_sent(fake, to, timeout) do
+    chat_id = View.chat_id(fake, to)
+    deadline = System.monotonic_time(:millisecond) + timeout
+    watching(fake, fn -> await_next(fake, chat_id, deadline) end)
+  end
+
+  defp await_next(fake, chat_id, deadline) do
+    :ok = crashes!(fake)
+
+    case View.untaken(fake, :sent, chat_id) do
+      [{seq, message} | _later] ->
+        :ok = View.take(fake, :sent, seq)
+        message
+
+      [] ->
+        if wait?(deadline), do: await_next(fake, chat_id, deadline)
+    end
   end
 
   defp await_nothing(fake, found, deadline, to) do

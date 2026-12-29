@@ -7,6 +7,16 @@ defmodule Telixir.Test.Login.Flow do
 
   alias Telixir.Test.QR
 
+  @doc "Whether `method` can be used here: a QR code needs the optional EQRCode."
+  @spec check(:qr | :phone) :: :ok | {:error, String.t()}
+  def check(:phone), do: :ok
+
+  def check(:qr) do
+    if QR.available?(),
+      do: :ok,
+      else: {:error, "QR login needs the optional :eqrcode dependency; add it, or use --phone"}
+  end
+
   @doc "Logs `client` in by QR code, drawn with `Telixir.Test.QR`."
   @spec qr(term(), module()) :: {:ok, Telixir.User.t()} | {:error, Telixir.Error.t()}
   def qr(client, shell) do

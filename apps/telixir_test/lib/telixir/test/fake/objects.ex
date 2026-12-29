@@ -188,10 +188,10 @@ defmodule Telixir.Test.Fake.Objects do
   def messages(messages, users, chats),
     do: %{_: :"messages.messages", messages: messages, topics: [], users: users, chats: chats}
 
-  @doc "The answer to `messages.sendMessage` in a private chat."
-  @spec short_sent(pos_integer()) :: map()
-  def short_sent(id),
-    do: %{_: :updateShortSentMessage, out: true, id: id, pts: id, pts_count: 1, date: @date + id}
+  @doc "The answer to `messages.sendMessage` in a private chat: message `id`, at `pts`."
+  @spec short_sent(pos_integer(), pos_integer()) :: map()
+  def short_sent(id, pts),
+    do: %{_: :updateShortSentMessage, out: true, id: id, pts: pts, pts_count: 1, date: @date + id}
 
   @doc "`updates.state` at `pts` and `qts`."
   @spec state(non_neg_integer(), non_neg_integer()) :: map()

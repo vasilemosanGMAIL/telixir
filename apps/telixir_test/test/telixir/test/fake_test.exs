@@ -457,7 +457,7 @@ defmodule Telixir.Test.FakeTest do
           Objects.user(bot),
           Objects.message(message),
           Objects.updates([], [Objects.user(user)]),
-          Objects.short_sent(4),
+          Objects.short_sent(4, 5),
           Objects.state(4, 2),
           Objects.difference_empty(),
           Objects.affected(4, 1),

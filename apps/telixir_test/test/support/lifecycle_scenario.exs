@@ -12,6 +12,20 @@ ExUnit.configure(
 
 Process.register(self(), :lifecycle_probe_owner)
 
+defmodule Telixir.Test.LifecycleScenario.Lock do
+  @moduledoc false
+
+  alias Telixir.Test.Suite
+
+  @doc "The run's lock files of the account's session."
+  @spec files() :: [String.t()]
+  def files do
+    dir = Suite.get(:dir)
+    names = File.ls!(dir)
+    Enum.filter(names, &String.starts_with?(&1, "agent.session.lock-"))
+  end
+end
+
 defmodule Telixir.Test.LifecycleScenario.Failing do
   use Telixir.Test.Case,
     async: false,
@@ -51,11 +65,14 @@ defmodule Telixir.Test.LifecycleScenario.First do
     account: :agent,
     pace: 1_000
 
+  alias Telixir.Test.LifecycleScenario.Lock
+
   test "first account client", %{chat: chat} do
     send!(chat, "silent")
     parent = Process.whereis(:lifecycle_probe_owner)
     reservations = :sys.get_state(Telixir.Test.Pacer)
     slot = Map.fetch!(reservations, chat.pace_key)
+    send(parent, {:locked, Lock.files()})
     send(parent, {:paced, chat.pace_key, slot, System.monotonic_time(:millisecond)})
   end
 end
@@ -67,11 +84,14 @@ defmodule Telixir.Test.LifecycleScenario.Second do
     account: :agent,
     pace: 1_000
 
+  alias Telixir.Test.LifecycleScenario.Lock
+
   test "second account client", %{chat: chat} do
     send!(chat, "silent")
     parent = Process.whereis(:lifecycle_probe_owner)
     reservations = :sys.get_state(Telixir.Test.Pacer)
     slot = Map.fetch!(reservations, chat.pace_key)
+    send(parent, {:locked, Lock.files()})
     send(parent, {:paced, chat.pace_key, slot, System.monotonic_time(:millisecond)})
   end
 end
@@ -107,4 +127,16 @@ points =
 
 [{_first, key, first_slot}, {second, key, _second_slot}] = Enum.sort(points)
 assert second >= first_slot + 1_000
+# One lock for the whole run, not one per module, given back at its end.
+locks =
+  for _index <- 1..2 do
+    receive do
+      {:locked, files} -> files
+    after
+      2_000 -> flunk("a module did not report its lock")
+    end
+  end
+
+assert [[file], [file]] = locks
+assert :sys.get_state(Telixir.Test.SessionLock).locks == %{}
 Mix.shell().info("LIFECYCLE_SCENARIO_OK")

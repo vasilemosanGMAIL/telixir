@@ -11,13 +11,13 @@ defmodule Telixir.Test.Login do
   still logged in is left as it is. A session revoked or expired on Telegram prompts
   for a new login; other request failures are reported without discarding the session.
 
-  It refuses a session path that git would commit (inside a work tree and not ignored).
+  It refuses a session a live run is using (`Telixir.Test.Case`), and a session path that git would commit (inside a work tree and not ignored).
   """
 
   alias Telixir.Test.Account
   alias Telixir.Test.Login.Flow
   alias Telixir.Test.Login.PathCheck
-  alias Telixir.Test.QR
+  alias Telixir.Test.SessionLock
 
   @expired_sessions [
     :auth_key_unregistered,
@@ -39,9 +39,19 @@ defmodule Telixir.Test.Login do
     with {:ok, config} <- Account.config(account),
          path = Account.session_path(account, config),
          :ok <- PathCheck.check(path),
-         :ok <- check_method(method),
+         :ok <- Flow.check(method),
          {:ok, client_opts} <- Account.client_opts(account, name),
-         {:ok, pid} <- start(client_opts) do
+         {:ok, lock} <- SessionLock.acquire(path) do
+      try do
+        run(client_opts, name, method, shell)
+      after
+        if lock == :acquired, do: SessionLock.release(path)
+      end
+    end
+  end
+
+  defp run(client_opts, name, method, shell) do
+    with {:ok, pid} <- start(client_opts) do
       try do
         log_in(name, method, shell)
       after
@@ -56,14 +66,6 @@ defmodule Telixir.Test.Login do
       {:ok, pid} -> {:ok, pid}
       _ignore_or_error -> {:error, "the Telegram client didn't start"}
     end
-  end
-
-  defp check_method(:phone), do: :ok
-
-  defp check_method(:qr) do
-    if QR.available?(),
-      do: :ok,
-      else: {:error, "QR login needs the optional :eqrcode dependency; add it, or use --phone"}
   end
 
   defp log_in(client, method, shell) do

@@ -71,8 +71,8 @@ defmodule Telixir.Test do
       test, an optional check that the bot is up, an optional reset command, tests in order;
       with `:fake`, the same tests offline
     * `Telixir.Test.Actions` - `send!`, `send_photos!`, `send_files!`
-    * `Telixir.Test.Assertions` - `assert_reply`, `refute_reply`, `assert_edit`, `assert_answer`;
-      a failure prints the test's conversation (`Telixir.Test.Transcript`)
+    * `Telixir.Test.Assertions` - `assert_reply`, `assert_replies`, `refute_reply`, `assert_edit`,
+      `assert_answer`; a failure prints the test's conversation (`Telixir.Test.Transcript`)
     * `Telixir.Test.Buttons` - `click!`
     * `Telixir.Test.Fake` - an offline fake Telegram, for unit tests of a bot's handlers in CI,
       with no account and no network

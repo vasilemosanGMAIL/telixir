@@ -16,6 +16,7 @@ defmodule Telixir.Test.Case.Setup do
   alias Telixir.Test.Cleanup
   alias Telixir.Test.Fake
   alias Telixir.Test.Login.Command
+  alias Telixir.Test.SessionLock
   alias Telixir.Test.Transcript.Text
 
   @doc "Checks the case's `:async` when the module compiles: only a fake runs in parallel."
@@ -26,8 +27,8 @@ defmodule Telixir.Test.Case.Setup do
   def async!(async, _fake) when is_boolean(async), do: :ok
 
   @doc """
-  Once per module (`setup_all`): the account's client, from its saved session, which must still
-  be logged in on Telegram; then the `:ready` check, once per run. Nothing on a fake.
+  Once per module (`setup_all`): the account's client, from its saved session, which no other
+  run may be using and which must still be logged in on Telegram; then the `:ready` check, once per run. Nothing on a fake.
   """
   @spec start_account(keyword(), keyword() | nil | false) ::
           %{optional(:telixir_client) => {__MODULE__, atom(), reference()}}
@@ -39,6 +40,7 @@ defmodule Telixir.Test.Case.Setup do
     account = Keyword.get(opts, :account, :default)
     name = {__MODULE__, account, make_ref()}
     client_opts = ok!(Account.client_opts(account, name), opts)
+    :ok = lock(client_opts, opts)
     _pid = ExUnit.Callbacks.start_supervised!({Telixir, client_opts}, id: name)
 
     unless Telixir.authorized?(name),
@@ -58,6 +60,17 @@ defmodule Telixir.Test.Case.Setup do
       {:error, error} ->
         fail("can't find #{inspect(opts[:chat])}: #{Exception.message(error)}", opts)
     end
+  end
+
+  # Until the end of the run, not of the module: another run may not start between two modules.
+  defp lock(client_opts, opts) do
+    {_storage, storage_opts} = Keyword.fetch!(client_opts, :storage)
+    path = Keyword.fetch!(storage_opts, :path)
+
+    if ok!(SessionLock.acquire(path), opts) == :acquired,
+      do: ExUnit.after_suite(fn _result -> SessionLock.release(path) end)
+
+    :ok
   end
 
   # authorized?/1 only knows what the session file says: a session ended from another device is
