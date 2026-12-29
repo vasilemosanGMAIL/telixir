@@ -256,7 +256,7 @@ defmodule Telixir.Test.LoginTest do
       accounts = Account.all()
       nobody = Keyword.fetch!(accounts, :nobody)
       dir = Suite.get(:dir)
-      path = Path.join(dir, "busy.session")
+      path = Path.expand("busy.session", dir)
       config = Keyword.put(nobody, :session, path)
       Application.put_env(:telixir_test, :accounts, Keyword.put(accounts, :busy, config))
       on_exit(fn -> Application.put_env(:telixir_test, :accounts, accounts) end)
